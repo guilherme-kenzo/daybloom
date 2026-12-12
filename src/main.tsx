@@ -127,10 +127,7 @@ function App({ initial }: { initial: Data }) {
   }
   function go(id: string) {
     setView(id)
-    pickPriority(-1)
-    pickProject('*')
-    pickDone(false)
-    setFilter(false)
+    resetFilters()
     scroller.current?.scrollTo(0, 0)
   }
   function change(actions: Change[], extra?: string) {
@@ -478,6 +475,7 @@ function App({ initial }: { initial: Data }) {
       </main>
       {panel && (
         <Modal
+          key={typeof panel === 'string' ? panel : panel.id}
           title={panelTitle}
           close={close}
           kind={panel === 'map' ? 'journal' : typeof panel === 'string' ? panel : ''}

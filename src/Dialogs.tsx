@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight, Download, Search, Trash2, Upload, X } from 'lucide-react'
-import { clearSamples, colors, day, labelDate, type Data, type Project, type Task } from './model'
+import {
+  clearSamples,
+  colors,
+  day,
+  labelDate,
+  statusNames,
+  type Data,
+  type Project,
+  type Task,
+} from './model'
 import { exportData, importData } from './storage'
 import { Picker, statusOptions, priorityOptions, projectOptions } from './Picker'
 import { ProjectBadge } from './Tasks'
@@ -230,6 +239,16 @@ export function GoalEditor({
         rows={4}
         onChange={(e) => setDrafts({ ...drafts, [current]: e.target.value })}
       />
+      {changes.some(([date]) => date !== current) && (
+        <div className="goal-drafts">
+          Unsaved goals
+          {changes.map(([date]) => (
+            <button key={date} type="button" aria-pressed={current === date} onClick={() => go(date)}>
+              {labelDate(date)}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="goal-date">
         <button
           type="button"
@@ -321,6 +340,11 @@ export function ProjectEditor({
 }
 export function SearchTasks({ data, edit }: { data: Data; edit: (t: Task) => void }) {
   const [query, set] = useState('')
+  const [highlight, setHighlight] = useState(0)
+  const results = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    results.current?.children[highlight]?.scrollIntoView({ block: 'nearest' })
+  }, [query, highlight])
   const matches = data.tasks.filter((t) =>
     (t.title + ' ' + t.notes).toLowerCase().includes(query.toLowerCase()),
   )
@@ -330,23 +354,64 @@ export function SearchTasks({ data, edit }: { data: Data; edit: (t: Task) => voi
         <Search size={18} />
         <input
           placeholder="Search titles and notes…"
+          role="combobox"
+          aria-label="Search tasks"
+          aria-expanded={true}
+          aria-controls="task-results"
+          aria-activedescendant={matches.length ? 'match-' + highlight : undefined}
           value={query}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => {
+            set(e.target.value)
+            setHighlight(0)
+          }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && matches.length) edit(matches[0])
+            if (!matches.length || e.nativeEvent.isComposing) return
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              setHighlight(
+                (highlight + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length,
+              )
+            }
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              edit(matches[highlight])
+            }
           }}
         />
       </div>
-      <div className="results">
-        {matches.map((t) => (
-          <button key={t.id} onClick={() => edit(t)}>
-            <span>{t.title}</span>
+      <div className="results" ref={results} role="listbox" id="task-results" aria-label="Tasks">
+        {matches.map((t, i) => (
+          <button
+            key={t.id}
+            id={'match-' + i}
+            role="option"
+            aria-selected={highlight === i}
+            tabIndex={-1}
+            onPointerMove={() => setHighlight(i)}
+            onClick={() => edit(t)}
+          >
+            <span className="match-title">
+              <span className={'status ' + t.status} aria-label={statusNames[t.status]}>
+                {t.status === 'done' && <Check size={12} />}
+              </span>
+              {t.title}
+            </span>
             <ProjectBadge project={data.projects.find((p) => p.id === t.project)} />
             {t.date && <small>{labelDate(t.date)}</small>}
           </button>
         ))}
-        {!matches.length && <p className="hint">No matching tasks.</p>}
       </div>
+      {!matches.length ? (
+        <p className="hint">No matching tasks.</p>
+      ) : (
+        <div className="search-hint">
+          <span>
+            {matches.length} {matches.length === 1 ? 'task' : 'tasks'}
+          </span>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> Navigate<kbd>↵</kbd> Open
+        </div>
+      )}
     </>
   )
 }
@@ -449,7 +514,7 @@ export function Settings({
         </div>
       ))}
       <div className="credits">
-        <Pixel name="sprout" size={20} /> Daybloom · 0.4.0
+        <Pixel name="sprout" size={20} /> Daybloom · 0.5.0
       </div>
     </div>
   )

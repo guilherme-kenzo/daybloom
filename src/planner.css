@@ -138,6 +138,8 @@ dialog:has(.task-editor) {
   font-size: 13.5px;
 }
 .fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 13px;
 }
 .fields :is(.field, label) {
@@ -345,6 +347,10 @@ button.status::after {
 }
 .board .task {
   display: grid;
+  margin-bottom: 10px;
+  align-items: start;
+  border: 1px solid var(--border);
+  box-shadow: 0 3px 8px #08071417;
   grid-template-columns: 17px minmax(0, 1fr);
   grid-auto-rows: auto;
   gap: 10px;
@@ -386,6 +392,7 @@ button.status::after {
   font-size: 12px;
 }
 .board .when {
+  order: 2;
   white-space: normal;
   min-width: 0;
   flex: 1;
@@ -499,4 +506,92 @@ button.status::after {
     margin-right: 0;
     white-space: normal;
   }
+}
+.quick button:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+.results button[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+.match-title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.match-title .status {
+  width: 15px;
+  height: 15px;
+}
+.results button small {
+  white-space: nowrap;
+}
+.search-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+  color: #b9b4c9;
+  font-size: 12px;
+}
+.search-hint span {
+  margin-right: auto;
+}
+.search-hint kbd {
+  color: #ddd5ee;
+  margin-left: 0;
+}
+.search-hint kbd:last-of-type {
+  margin-left: 7px;
+}
+
+.filters input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #8a859c;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+}
+.filters input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.filters input[type='checkbox']:checked:after {
+  content: '';
+  width: 8px;
+  height: 4px;
+  border-bottom: 2px solid #251e36;
+  border-left: 2px solid #251e36;
+  transform: translateY(-1px) rotate(-45deg);
+}
+.filters input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.goal-drafts {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  align-items: center;
+  color: #c8c3d7;
+  font-size: 12px;
+}
+.goal-drafts button {
+  border: 1px solid var(--border);
+  color: #d9caff;
+  background: #ffffff05;
+  padding: 5px 9px;
+}
+.goal-drafts button[aria-pressed='true'],
+.goal-drafts button:hover {
+  background: var(--accent-soft);
+  border-color: #bd9fff3b;
 }

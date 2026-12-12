@@ -226,3 +226,56 @@ test('switching days keeps unsaved goals and saves them together', async ({ page
   await click(p, 'Next day')
   await expect(field).toHaveValue('Water everything')
 })
+test('long project lists fit the window and remain navigable beyond the first page', async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 900, height: 630 })
+  await p.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('daybloom.v1')!)
+    for (let i = 0; i < 35; i++)
+      d.projects.push({
+        id: 'many' + i,
+        name: 'Creative studio · Client portfolio ' + i,
+        color: '#62d4af',
+      })
+    localStorage.setItem('daybloom.v1', JSON.stringify(d))
+  })
+  await p.reload()
+  await click(p, 'New task')
+  const project = p.getByRole('combobox', { name: 'Project', exact: true })
+  await project.click()
+  const menu = p.getByRole('listbox')
+  const box = await menu.boundingBox()
+  expect(box!.y).toBeGreaterThan(0)
+  expect(box!.height + box!.y).toBeLessThan(630)
+  await p.keyboard.press('End')
+  const last = p.getByRole('option').last()
+  await expect(last).toBeInViewport()
+  await p.keyboard.press('Enter')
+  await expect(project).toContainText('portfolio 34')
+  await project.click()
+  await expect(last).toHaveAttribute('aria-selected', 'true')
+  await p.getByRole('dialog').getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(menu).toHaveCount(0)
+  await expect(project).toContainText('portfolio 34')
+})
+test('arrow keys open a chosen search result and task options return focus on Escape', async ({
+  page: p,
+}) => {
+  await p.keyboard.press('Control+k')
+  const result = p.getByRole('option').nth(1)
+  await p.keyboard.press('ArrowDown')
+  await expect(result).toHaveAttribute('aria-selected', 'true')
+  const title = await result.locator('.match-title').innerText()
+  await p.keyboard.press('Enter')
+  await expect(p.getByLabel('Task title')).toBeFocused()
+  await expect(p.getByLabel('Task title')).toHaveValue(title)
+  await p.keyboard.press('Escape')
+  const more = button(p, 'Options for Pick up groceries')
+  await more.click()
+  await expect(button(p, 'Edit task')).toBeFocused()
+  await p.keyboard.press('ArrowDown')
+  await expect(button(p, 'Start task')).toBeFocused()
+  await p.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+})

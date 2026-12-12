@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   AlignLeft,
   CalendarDays,
@@ -116,45 +117,60 @@ function QuickMenu({
 }: {
   task: Task
   context: Props
-  anchor: DOMRect
+  anchor: HTMLButtonElement
   close: () => void
 }) {
   const menu = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    menu.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [])
+  useEffect(() => {
     const outside = (e: Event) => {
-      if (
-        !menu.current?.contains(e.target as Node) &&
-        !(e.target as Element)?.closest?.('.more[aria-expanded=true]')
-      )
-        close()
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
+      const target = e.target as Node
+      if (!menu.current?.contains(target) && !anchor.contains(target)) close()
     }
     document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
     document.addEventListener('scroll', outside, true)
-    document.addEventListener('keydown', key)
     window.addEventListener('resize', close)
     return () => {
       document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
       document.removeEventListener('scroll', outside, true)
-      document.removeEventListener('keydown', key)
       window.removeEventListener('resize', close)
     }
-  }, [close])
+  }, [anchor, close])
+  const rect = anchor.getBoundingClientRect()
   const save = (fields: Partial<Task>) => context.save({ ...task, ...fields })
   const starting = task.status === 'todo'
   const position =
-    anchor.bottom + 242 < window.innerHeight
-      ? { top: anchor.bottom + 4 }
-      : { bottom: window.innerHeight - anchor.top + 4 }
-  return (
+    rect.bottom + 242 < window.innerHeight
+      ? { top: rect.bottom + 4 }
+      : { bottom: window.innerHeight - rect.top + 4 }
+  return createPortal(
     <div
       ref={menu}
+      role="group"
+      aria-label={'Actions for ' + task.title}
+      onKeyDown={(e) => {
+        const buttons = Array.from(menu.current!.querySelectorAll('button'))
+        const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+        if (e.key === 'Escape' || e.key === 'Tab') {
+          close()
+          anchor.focus({ preventScroll: true })
+          if (e.key === 'Tab') return
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          const step = e.key === 'ArrowDown' ? 1 : -1
+          buttons[(current + step + buttons.length) % buttons.length].focus()
+        } else return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
       className="popover quick"
-      style={{ ...position, left: Math.max(10, anchor.right - 195) }}
+      style={{ ...position, left: Math.max(10, rect.right - 195) }}
       onClick={(e) => {
         e.stopPropagation()
+        anchor.focus({ preventScroll: true })
         close()
       }}
     >
@@ -197,17 +213,29 @@ function QuickMenu({
         <Trash2 />
         Delete
       </button>
-    </div>
+    </div>,
+    document.body,
   )
 }
-function Item({ task: t, context, drag }: { task: Task; context: Props; drag: (id: string) => void }) {
+const levels = priorityOptions()
+function Item({
+  task: t,
+  context,
+  drag,
+  projects,
+}: {
+  task: Task
+  context: Props
+  drag: (id: string) => void
+  projects: ReturnType<typeof projectOptions>
+}) {
   const { today, view, data, save, edit, move, update } = context
   const project = data.projects.find((p) => p.id === t.project)
   const late = t.date && t.date < today && t.status !== 'done'
   const showDate = t.date && (late || view !== 'today')
   const date = showDate ? (t.date === today ? 'Today' : labelDate(t.date)) : ''
   const open = () => edit(t)
-  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
   return (
     <div
       className={'task ' + t.status}
@@ -250,7 +278,7 @@ function Item({ task: t, context, drag }: { task: Task; context: Props; drag: (i
             className="inline-project"
             label={'Project for ' + t.title}
             value={t.project}
-            options={projectOptions(data.projects)}
+            options={projects}
             onChange={(project) => update({ ...t, project })}
             compact={
               project ? (
@@ -267,7 +295,7 @@ function Item({ task: t, context, drag }: { task: Task; context: Props; drag: (i
           className="inline-priority"
           label={'Priority for ' + t.title}
           value={t.priority}
-          options={priorityOptions()}
+          options={levels}
           onChange={(priority) => update({ ...t, priority })}
           compact={<Priority level={t.priority} />}
         />
@@ -277,7 +305,7 @@ function Item({ task: t, context, drag }: { task: Task; context: Props; drag: (i
           aria-label={'Options for ' + t.title}
           onClick={(e) => {
             e.stopPropagation()
-            setAnchor(anchor ? null : e.currentTarget.getBoundingClientRect())
+            setAnchor(anchor ? null : e.currentTarget)
           }}
         >
           <Ellipsis size={17} />
@@ -291,6 +319,7 @@ function Item({ task: t, context, drag }: { task: Task; context: Props; drag: (i
 }
 export function TaskList(props: Props) {
   const { data, tasks, create, move } = props
+  const projects = useMemo(() => projectOptions(data.projects), [data.projects])
   const [dragId, drag] = useState('')
   const [over, setOver] = useState('')
   const [closed, toggle] = useState<string[]>([])
@@ -362,7 +391,10 @@ export function TaskList(props: Props) {
                 <Plus size={17} />
               </button>
             </div>
-            {!collapsed && items.map((t) => <Item key={t.id} task={t} context={props} drag={drag} />)}
+            {!collapsed &&
+              items.map((t) => (
+                <Item key={t.id} task={t} context={props} projects={projects} drag={drag} />
+              ))}
             {data.board && !items.length && (
               <button className="add-empty" onClick={() => create(s)}>
                 <Plus size={15} />

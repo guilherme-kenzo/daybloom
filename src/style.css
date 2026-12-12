@@ -41,8 +41,7 @@ body {
 }
 button,
 input,
-textarea,
-select {
+textarea {
   font: inherit;
   outline: none;
   color: inherit;
@@ -527,10 +526,6 @@ main {
 .filter-btn:hover {
   background: #ffffff0a;
 }
-.filter-btn {
-  padding: 0;
-  width: 36px;
-}
 .filter-btn.active,
 .tool-mode.active {
   color: var(--accent);
@@ -545,11 +540,6 @@ main {
   gap: 6px;
   font-size: 13px;
   color: var(--muted);
-}
-.filters select {
-  width: auto;
-  padding: 7px 11px;
-  font-size: 13px;
 }
 .goal:not(dialog) {
   display: flex;
@@ -684,9 +674,6 @@ main {
   min-height: 50px;
   padding: 6px 1px 6px 7px;
   border-bottom: 1px solid var(--dim);
-}
-.list .task:hover {
-  background: #ffffff04;
 }
 .grip {
   position: absolute;
@@ -835,7 +822,6 @@ main {
   padding: 0 2px;
   margin-bottom: 10px;
 }
-.board .task,
 .add-empty {
   background: #23222d;
   border: 1px solid var(--border);
@@ -846,10 +832,6 @@ main {
   margin-bottom: 10px;
   box-shadow: 0 3px 8px #08071417;
   gap: 10px;
-}
-.board .task:hover {
-  background: #282634;
-  border-color: #ffffff25;
 }
 .board .status {
   margin-top: 2px;
@@ -867,21 +849,6 @@ main {
 }
 .board .grip {
   display: none;
-}
-.board .when {
-  font-size: 11px;
-  order: 2;
-}
-.board .bars {
-  margin-left: auto;
-  order: 3;
-}
-.board .more {
-  order: 4;
-  width: 18px;
-}
-.board .badge {
-  font-size: 11px;
 }
 .add-empty {
   width: 100%;
@@ -932,8 +899,7 @@ dialog form {
   flex-direction: column;
 }
 input:not([type='checkbox'], [type='range']),
-textarea,
-select {
+textarea {
   background: #191820;
   width: 100%;
   min-width: 0;
@@ -952,8 +918,7 @@ textarea {
   min-height: 60px;
 }
 input:focus-visible,
-textarea:focus,
-select:focus-visible {
+textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px #b391ff2e;
 }
@@ -961,35 +926,10 @@ input::placeholder,
 textarea::placeholder {
   color: #918ea0;
 }
-input.title-input {
-  font-weight: 580;
-}
 input[type='checkbox'] {
   accent-color: var(--accent);
   width: 16px;
   height: 16px;
-}
-select {
-  cursor: pointer;
-}
-.fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-.fields label {
-  display: flex;
-  gap: 7px;
-  flex-direction: column;
-  color: #bcb7cc;
-  font-size: 12px;
-  font-weight: 530;
-  min-width: 0;
-}
-.fields :is(select, input) {
-  height: 39px;
-  padding: 0 9px;
-  font-size: 13px;
 }
 .actions {
   display: flex;
@@ -1438,10 +1378,6 @@ dialog.assistant {
   .daily-progress {
     width: 142px;
   }
-  .board .task {
-    padding: 10px;
-    gap: 8px;
-  }
   .board .task-title {
     font-size: 13px;
   }
@@ -1450,9 +1386,6 @@ dialog.assistant {
   }
   .board .group-header {
     gap: 6px;
-  }
-  .board .more {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1488,7 +1421,4 @@ dialog.assistant {
 }
 .quick button.danger:hover {
   background: #ff888818;
-}
-.task.done:has(.quick) .details {
-  opacity: 1;
 }

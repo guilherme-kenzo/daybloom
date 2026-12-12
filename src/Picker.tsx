@@ -95,6 +95,7 @@ export function Picker<T extends string | number>({
         edge = 10
       const below = innerHeight - r.bottom - gap - edge,
         above = r.top - gap - edge
+      el.style.width = 'max-content'
       const width = Math.min(
         Math.max(r.width, 202, el.scrollWidth + 4),
         Math.min(Math.max(r.width, 320), innerWidth - edge * 2),
@@ -180,6 +181,7 @@ export function Picker<T extends string | number>({
         role="combobox"
         className={'picker ' + className}
         aria-label={label}
+        aria-description={current.label}
         title={compact ? label + ' · ' + current.label : current.label}
         aria-haspopup="listbox"
         aria-expanded={open}
