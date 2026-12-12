@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod agent;
 mod storage;
+mod sync;
 use tauri::Manager;
 
 fn main() {
@@ -18,7 +19,12 @@ fn main() {
             storage::load,
             storage::save,
             storage::export_workspace,
-            storage::import_workspace
+            storage::import_workspace,
+            sync::sync_settings,
+            sync::sync_connect,
+            sync::sync_disconnect,
+            sync::sync_request,
+            sync::sync_backups
         ])
         .run(tauri::generate_context!())
         .expect("could not launch Daybloom")

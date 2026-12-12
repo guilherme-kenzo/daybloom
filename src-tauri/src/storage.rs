@@ -1,9 +1,15 @@
-use std::fs;
 use std::path::PathBuf;
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
+use uuid::Uuid;
 
-fn directory(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn directory(app: &AppHandle) -> Result<PathBuf, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     Ok(root)
@@ -17,16 +23,81 @@ pub fn load(app: AppHandle) -> Result<Option<String>, String> {
         Err(e) => Err(e.to_string()),
     }
 }
-#[tauri::command]
-pub fn save(app: AppHandle, data: String) -> Result<(), String> {
-    let dir = directory(&app)?;
-    let source = dir.join("workspace.json");
-    let temp = dir.join("workspace.tmp");
-    fs::write(&temp, data).map_err(|e| e.to_string())?;
-    if source.exists() {
-        fs::copy(&source, dir.join("workspace.previous.json")).map_err(|e| e.to_string())?;
+pub(crate) fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
+    let tmp = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    fs::rename(temp, source).map_err(|e| e.to_string())
+    let write = || -> std::io::Result<()> {
+        let mut f = options.open(&tmp)?;
+        f.write_all(data)?;
+        f.sync_all()?;
+        drop(f);
+        fs::rename(&tmp, path)?;
+        #[cfg(unix)]
+        fs::File::open(path.parent().unwrap())?.sync_all()?;
+        Ok(())
+    };
+    write().map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e.to_string()
+    })
+}
+
+fn archive(dir: &Path, data: &str, conflict: bool) -> Result<(), String> {
+    let dir = dir.join("sync-backups");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let prefix = if conflict {
+        "conflict-"
+    } else {
+        "before-sync-"
+    };
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis();
+    let path = dir.join(format!("{prefix}{now}-{}.json", Uuid::new_v4()));
+    atomic_write(&path, data.as_bytes())?;
+    let mut files: Vec<_> = fs::read_dir(dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|f| f.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.starts_with(prefix) && s.ends_with(".json"))
+        })
+        .collect();
+    files.sort_unstable();
+    for old in files.into_iter().rev().skip(20) {
+        let _ = fs::remove_file(old);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn save(
+    app: AppHandle,
+    data: String,
+    backup: Option<String>,
+    conflict: Option<bool>,
+) -> Result<(), String> {
+    let dir = directory(&app)?;
+    if let Some(raw) = backup {
+        archive(&dir, &raw, conflict.unwrap_or(false))?;
+    }
+    let source = dir.join("workspace.json");
+    if source.try_exists().map_err(|e| e.to_string())? {
+        atomic_write(
+            &dir.join("workspace.previous.json"),
+            &fs::read(&source).map_err(|e| e.to_string())?,
+        )?;
+    }
+    atomic_write(&source, data.as_bytes())
 }
 
 #[tauri::command]
