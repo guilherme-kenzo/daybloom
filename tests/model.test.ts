@@ -89,7 +89,17 @@ test('subscription plans validate before changing tasks, preserving unspecified 
     { ...base, kind: 'delete', id: d.tasks[1].id },
   ])
   assert.equal(d.tasks[0].status, 'doing')
-  const updated = apply(d, c.changes, now)
+  assert.equal(c.creates.length, 1)
+  assert.deepEqual(
+    c.review.map((change) => change.type),
+    ['save', 'goal', 'delete'],
+  )
+  const created = apply(d, c.creates, now)
+  assert.equal(created.tasks.at(-1)?.title, 'Bake bread')
+  assert.deepEqual(created.tasks.slice(0, -1), d.tasks)
+  assert.deepEqual(created.goals, d.goals)
+  const updated = apply(created, c.review, now)
+  assert.equal(updated.tasks.filter((t) => t.title === 'Bake bread').length, 1)
   assert.equal(updated.tasks[0].status, 'done')
   assert.equal(updated.tasks[0].title, d.tasks[0].title)
   assert.equal(updated.goals[today], 'Go outside')

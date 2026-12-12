@@ -1,19 +1,25 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { ArrowUp, Check, LoaderCircle, Plug, Square, Sparkles } from 'lucide-react'
 import { desktop } from './storage'
-import { day, type Change, type Data } from './model'
+import { day, labelDate, shortTime, type Change, type Data } from './model'
 import { preparePlan, describe } from './agent'
 import { Pixel } from './FarmView'
 
-type Message = { from: 'you' | 'pip'; text: string }
+type Message = {
+  from: 'you' | 'pip'
+  text: string
+  created?: { id: string; title: string; schedule: string }[]
+}
 export function Assistant({
   data,
   apply,
+  setEditing,
   close,
 }: {
   data: Data
-  apply: (changes: Change[]) => void
+  apply: (changes: Change[], message?: string) => void
+  setEditing: (busy: boolean) => void
   close: () => void
 }) {
   const [messages, setMessages] = useState<Message[]>([])
@@ -24,9 +30,26 @@ export function Assistant({
   const [error, setError] = useState('')
   const feed = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const pending = useRef(false)
+  const commit = useRef(apply)
+  // The farm keeps advancing while Codex works. Use the latest workspace,
+  // and never commit a late result after Stop or closing the dialog.
+  useLayoutEffect(() => {
+    commit.current = apply
+  }, [apply])
+  useLayoutEffect(
+    () => () => {
+      pending.current = false
+    },
+    [],
+  )
+  useLayoutEffect(() => {
+    setEditing(working || changes.length > 0)
+  }, [working, changes.length, setEditing])
   const scroll = () => requestAnimationFrame(() => feed.current?.scrollTo(0, feed.current.scrollHeight))
   async function ask() {
-    if (working || !value.trim()) return
+    if (working || pending.current || !value.trim()) return
+    pending.current = true
     setError('')
     setChanges([])
     setWorking(true)
@@ -50,15 +73,33 @@ export function Assistant({
     })
     try {
       const result = await invoke<string>('ask_agent', { context, connected })
+      if (!pending.current) throw new Error('Request stopped.')
       const plan = preparePlan(result, data, today)
-      setChanges(plan.changes)
-      setMessages([...history, { from: 'pip', text: plan.message }])
+      const reply: Message = { from: 'pip', text: plan.message }
+      if (plan.creates.length) {
+        reply.created = plan.creates.map(({ task }) => ({
+          id: task.id,
+          title: task.title,
+          schedule: [
+            task.date ? labelDate(task.date) : 'No date',
+            task.time && shortTime(task.time),
+            data.projects.find((project) => project.id === task.project)?.name,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }))
+        commit.current(plan.creates, plan.creates.length === 1 ? 'Task created' : 'Tasks created')
+      }
+      setChanges(plan.review)
+      setMessages([...history, reply])
     } catch (e) {
       setError(String(e))
       setValue(value)
     } finally {
+      pending.current = false
       setWorking(false)
       scroll()
+      requestAnimationFrame(() => input.current?.focus())
     }
   }
   return (
@@ -91,6 +132,20 @@ export function Assistant({
         {messages.map((m, i) => (
           <div className={'message ' + m.from} key={i}>
             {m.text}
+            {m.created && (
+              <div className="created-tasks" role="status">
+                <div>
+                  <Check size={14} /> Created{' '}
+                  {m.created.length === 1 ? '1 task' : m.created.length + ' tasks'}
+                </div>
+                {m.created.map((task) => (
+                  <div key={task.id}>
+                    <strong>{task.title}</strong>
+                    <small>{task.schedule}</small>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ))}
         {working && (
@@ -120,7 +175,7 @@ export function Assistant({
             className="subtle"
             onClick={() => {
               setChanges([])
-              setMessages([...messages, { from: 'you', text: 'Discarded the proposed changes.' }])
+              setMessages([...messages, { from: 'you', text: 'Discarded the pending changes.' }])
             }}
           >
             Discard
@@ -168,7 +223,10 @@ export function Assistant({
                 <button
                   className="primary"
                   aria-label="Stop"
-                  onClick={() => void invoke('cancel_agent')}
+                  onClick={() => {
+                    pending.current = false
+                    void invoke('cancel_agent')
+                  }}
                 >
                   <Square size={15} />
                 </button>
@@ -186,8 +244,9 @@ export function Assistant({
           </div>
           <small className="disclosure">
             {connected
-              ? 'Uses your Codex configuration and its MCP servers. The shell is read-only. External tools can act before task review.'
-              : 'Uses your signed-in Codex CLI. Sending shares your tasks, goals and this chat with Codex. Review changes before applying.'}
+              ? 'Uses your Codex configuration and MCP servers. The shell is read-only. External tools can act immediately.'
+              : 'Your signed-in Codex CLI receives your tasks, goals and this chat.'}{' '}
+            New tasks are added automatically. You review other changes.
           </small>
         </>
       ) : (

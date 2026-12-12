@@ -65,7 +65,7 @@ Use **Pause farm** to freeze the farm and the current spell of good weather, inc
 
 Daybloom launches the locally installed Codex CLI with your ChatGPT login. Run `codex login status` to check that the CLI is signed in. Use `codex login` if necessary. Daybloom removes the OpenAI and Codex API key environment variables from the child process.
 
-Try “Move unfinished Personal tasks to Saturday and set Saturday's goal to Get the garden ready.” Review the proposed changes, then apply them together or discard them. Task edits go through the same validation and reward logic as manual edits. Closing the dialog ends the conversation.
+Ask “Add a high priority task to call the dentist at 3 PM.” Pip creates the task immediately and shows its title and schedule. Keep chatting to correct it. Existing task edits, deletions and daily goal changes still wait for review. In a mixed request, discarding the pending changes keeps the new tasks. Daybloom validates the full response before creating anything. Closing the dialog ends the conversation.
 
 - **Default mode** runs an ephemeral Codex session with user configuration, plugins, apps and shell tools disabled. Each request sends the workspace's task data including notes, project names, goals and recent dialog messages to Codex.
 - **MCP & CLI** loads your existing Codex configuration for that conversation. Configure servers using the Codex CLI and check them with `codex mcp list`. The shell uses the read-only sandbox. Connected servers may have independent permissions and can perform external actions before you review local task changes. Enable this mode only with servers you trust.

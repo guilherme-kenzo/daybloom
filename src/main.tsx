@@ -74,11 +74,12 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
   const [filterProject, pickProject] = useState('*')
   const [hideDone, pickDone] = useState(false)
   const [bloom, celebrate] = useState(0)
+  const [assistantEditing, setAssistantEditing] = useState(false)
   const [toast, notify] = useState<{ message: string; undo?: () => void } | null>(null)
   const editing =
     (typeof panel === 'object' && panel !== null) ||
     panel === 'goal' ||
-    panel === 'assistant' ||
+    (panel === 'assistant' && assistantEditing) ||
     !!toast?.undo
   const sync = useSync(data, checkpoint, editing, (next) => {
     set(next)
@@ -142,7 +143,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
     scroller.current?.scrollTo(0, 0)
   }
   function commitTasks(next: Data, message: string) {
-    // Both drag-and-drop and reviewed agent edits use the same cue. A
+    // Both drag-and-drop and agent changes use the same cue. A
     // routine XP gain while the task is open is unrelated to the task.
     const count = (next.farm.world.stats.tasks || 0) - (farm.world.stats.tasks || 0)
     if (count > 0) {
@@ -515,7 +516,8 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
             <Assistant
               data={data}
               close={close}
-              apply={(actions) => change(actions, 'Changes applied')}
+              setEditing={setAssistantEditing}
+              apply={(actions, message) => change(actions, message || 'Changes applied')}
             />
           )}
           {panel === 'goal' && (

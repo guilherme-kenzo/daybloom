@@ -1322,6 +1322,26 @@ dialog.assistant {
   border-radius: 12px;
   padding: 10px 13px;
 }
+.created-tasks {
+  margin-top: 8px;
+  border-left: 2px solid #62d4af80;
+  padding: 2px 12px;
+}
+.created-tasks > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #7adbb4;
+}
+.created-tasks > div + div {
+  margin-top: 6px;
+}
+.created-tasks small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
 .plan-item {
   padding: 9px 12px;
   background: #ffffff08;

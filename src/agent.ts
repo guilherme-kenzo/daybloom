@@ -23,18 +23,29 @@ export function preparePlan(raw: string, data: Data, today: string) {
   const plan = planSchema.safeParse(JSON.parse(raw))
   if (!plan.success) throw new Error('Codex proposed an invalid change. Try rephrasing the request.')
   const seen = new Set<string>()
-  const changes = plan.data.actions.map((a): Change => {
-    if (a.kind === 'goal') return { type: 'goal', date: a.date || today, text: a.title ?? '' }
+  // Validate the entire response before committing even one new task. Both
+  // creates and edits become saves, so split them while the intent is explicit.
+  const creates: Extract<Change, { type: 'save' }>[] = []
+  const review: Change[] = []
+  for (const a of plan.data.actions) {
+    if (a.kind === 'goal') {
+      review.push({ type: 'goal', date: a.date || today, text: a.title ?? '' })
+      continue
+    }
     const existing = data.tasks.find((t) => t.id === a.id)
     if (a.kind !== 'create') {
       if (!existing || seen.has(existing.id))
         throw new Error('A task reference was unclear. Ask Codex to use the exact task title.')
       seen.add(existing.id)
-      if (a.kind === 'delete') return { type: 'delete', id: existing.id }
+      if (a.kind === 'delete') {
+        review.push({ type: 'delete', id: existing.id })
+        continue
+      }
     }
     const task = a.kind === 'create' ? fresh(today) : { ...existing! }
     for (const k of ['title', 'notes', 'time', 'date'] as const) if (a[k] !== null) task[k] = a[k]
-    if (!task.title.trim()) throw new Error('A task needs a title.')
+    task.title = task.title.trim()
+    if (!task.title) throw new Error('A task needs a title.')
     if (a.priority !== null) task.priority = a.priority
     if (a.status !== null) task.status = a.status
     if (a.project !== null) {
@@ -46,9 +57,10 @@ export function preparePlan(raw: string, data: Data, today: string) {
       task.project = match?.id || ''
     }
     if (!task.date) task.time = ''
-    return { type: 'save', task }
-  })
-  return { message: plan.data.message, changes }
+    if (a.kind === 'create') creates.push({ type: 'save', task })
+    else review.push({ type: 'save', task })
+  }
+  return { message: plan.data.message, creates, review }
 }
 export function describe(c: Change, d: Data) {
   if (c.type === 'goal') return ['Goal · ' + c.date, c.text || 'Clear daily goal', '']
