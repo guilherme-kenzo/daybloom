@@ -1,6 +1,27 @@
-export type Sheet = 'people' | 'items' | 'buildings' | 'nature' | 'room' | 'mine' | 'harbor'
+export type Sheet = 'people' | 'items' | 'buildings' | 'nature' | 'room' | 'mine' | 'harbor' | 'horizons'
 export type Box = [number, number, number, number]
 export const sheets: Record<Sheet, { size: [number, number]; boxes: Box[] }> = {
+  horizons: {
+    size: [1254, 1254],
+    boxes: [
+      [0, 0, 330, 310],
+      [337, 0, 266, 315],
+      [625, 11, 313, 299],
+      [950, 14, 290, 296],
+      [0, 319, 313, 295],
+      [316, 319, 300, 295],
+      [630, 319, 298, 295],
+      [929, 312, 325, 303],
+      [56, 625, 203, 293],
+      [316, 671, 304, 234],
+      [628, 626, 309, 286],
+      [975, 623, 245, 294],
+      [24, 941, 268, 305],
+      [345, 924, 236, 322],
+      [667, 917, 242, 330],
+      [985, 924, 235, 322],
+    ],
+  },
   harbor: {
     size: [1254, 1254],
     boxes: [

@@ -6,6 +6,16 @@ import type { View } from './view'
 
 type Draw = [number, () => void]
 const sprites: Partial<Record<Kind, [Sheet, number, number, number]>> = {
+  school: ['horizons', 0, 5.7, 5.35],
+  lighthouse: ['horizons', 1, 5.5, 6.6],
+  guild: ['horizons', 2, 5.8, 5.55],
+  observatory: ['horizons', 3, 5.5, 5.7],
+  post: ['horizons', 4, 5.4, 5.1],
+  apiary: ['horizons', 5, 5.15, 5.1],
+  kiosk: ['horizons', 6, 3.3, 3.2],
+  lanternTree: ['horizons', 7, 5.9, 5.5],
+  shoal: ['horizons', 9, 1.6, 1.23],
+  mirror: ['horizons', 11, 1.55, 1.85],
   house: ['buildings', 0, 5.85, 6.1],
   barn: ['buildings', 1, 5.4, 5.38],
   market: ['buildings', 2, 5.65, 5.18],
@@ -275,8 +285,8 @@ export class Painter {
       lights: XY[] = []
     const pos = (v: number) => v * T + T / 2
     if (outdoor) {
-      for (let y = Math.max(0, Math.floor(y0)); y < Math.min(44, y0 + H + 1); y++)
-        for (let x = Math.max(0, Math.floor(x0)); x < Math.min(60, x0 + W + 1); x++) {
+      for (let y = Math.max(0, Math.floor(y0)); y < Math.min(g.map.height, y0 + H + 1); y++)
+        for (let x = Math.max(0, Math.floor(x0)); x < Math.min(g.map.width, x0 + W + 1); x++) {
           if (ground(x, y) !== 'water') continue
           const a = hash(x, y),
             px = pos(x) + Math.sin(now / 900 + a * 12) * 7
@@ -292,6 +302,25 @@ export class Painter {
             c.restore()
           }
         }
+      for (const [x, y] of [
+        [52, 40],
+        [63, 44],
+        [75, 40],
+        [86, 44],
+        [97, 40],
+        [71, 45],
+        [83, 37],
+        [56, 47],
+        [103, 43],
+      ]) {
+        if (!inside(x, y)) continue
+        const ship = x === 83 || x === 56 || x === 103
+        const a = pos(x),
+          b = pos(y) + Math.sin(now * 0.002 + x) * 3 + 12
+        oval(c, a, b, ship ? 38 : 12, 5, '#06417061')
+        this.draw('horizons', ship ? 10 : 8, a, b, ship ? 85 : 25, ship ? 80 : 36)
+        if (!ship && w.stats.lit) lights.push([a, b - 29])
+      }
       for (const [k, p] of Object.entries(w.plots)) {
         const [x, y] = point(k)
         if (!inside(x, y)) continue
@@ -333,6 +362,17 @@ export class Painter {
         [53, 15],
         [14, 26],
         [20, 16],
+        [73, 14],
+        [79, 14],
+        [93, 28],
+        [99, 28],
+        [43, 55],
+        [49, 55],
+        [74, 55],
+        [80, 55],
+        [66, 26],
+        [68, 26],
+        ...[11, 12, 13, 14, 20, 21, 22, 23].map((x) => [x, 56]),
       ]) {
         draw.push([y, () => this.draw('items', 24, pos(x), pos(y) + 8, 35, 38)])
       }
@@ -347,7 +387,7 @@ export class Painter {
       const y =
         pos(t.y) + (t.kind === 'rail' ? 4 : 12) + (animal ? Math.sin(now * 0.001 + n * 17) * 4 : 0)
       const spec: (typeof sprites)[Kind] = npc
-        ? ['people', 12 + t.variant, 37 / T, 45 / T]
+        ? [t.variant < 4 ? 'people' : 'horizons', 12 + (t.variant % 4), 37 / T, 45 / T]
         : sprites[t.kind]
       let specSeason: number | undefined
       if (season === 3) {
@@ -363,6 +403,11 @@ export class Painter {
       }
       if (t.kind === 'lamp' || t.kind === 'stove') lights.push([x + 6, y - 28])
       if (t.kind === 'beacon' && w.stats.lit) lights.push([x + 13, y - 67])
+      if (t.kind === 'lighthouse' && w.stats.signal) lights.push([x, y - 162], [x, y - 53])
+      if (t.kind === 'mirror') lights.push([x, y - 33])
+      if (t.kind === 'lanternTree') lights.push([x - 58, y - 53], [x + 33, y - 91], [x, y - 52])
+      if (spec?.[0] === 'horizons' && ![1, 7, 9, 11].includes(spec[1]) && !npc)
+        lights.push([x, y - 34], [x - 42, y - 48], [x + 42, y - 48])
       if (t.kind === 'ore') lights.push([x, y - 15])
       if (t.kind === 'house') lights.push([x - 51, y - 44], [x + 51, y - 44], [x, y - 124], [x, y - 8])
       if (t.kind === 'barn') lights.push([x, y - 68], [x - 50, y - 46], [x + 51, y - 46])

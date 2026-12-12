@@ -152,7 +152,7 @@ export const key = (x: number, y: number) => x + ',' + y
 export const point = (id: string) => id.split(',').map(Number) as [number, number]
 export const num = z.number().int().nonnegative()
 const numbers = z.array(num)
-const pos = num.max(65)
+const pos = num.max(111)
 export const worldSchema = z.object({
   day: num.min(1),
   time: z.number().min(360).max(1440),

@@ -120,7 +120,7 @@ export function terrain(world: World) {
       } else if (type === 'water') {
         for (let i = 0; i < 4; i++)
           box(c, X + hash(y, x + i) * 24, Y + hash(x, y + i) * 29, i * 2 + 2, 1, '#6de0d6')
-        if (n > 0.92) {
+        if (n > 0.92 && (x < 40 || y < 34)) {
           oval(c, X + 20, Y + 20, 9, 5, '#197e78')
           oval(c, X + 20, Y + 18, 9, 5, '#80bb45')
           bloom(c, X + 21, Y + 13, n * 0.5)
@@ -134,11 +134,11 @@ export function terrain(world: World) {
           box(c, x1, y1, vertical ? 32 : 7, vertical ? 7 : 32, i % 2 ? '#c48244' : '#d9954b')
           box(c, x1 + 1, y1 + 1, vertical ? 30 : 2, vertical ? 2 : 30, '#f1b466')
         }
-        if (!vertical && (y === 16 || y === 18)) {
-          box(c, X, Y + (y === 18 ? 25 : 0), 32, 7, '#61372a')
-          box(c, X, Y + (y === 18 ? 25 : 0), 32, 3, '#efa14f')
-          box(c, X, Y + (y === 18 ? 19 : -6), 7, 13, '#87432a')
-          box(c, X, Y + (y === 18 ? 19 : -6), 7, 4, '#ffe39a')
+        if (!vertical && (y % 40 === 16 || y % 40 === 18)) {
+          box(c, X, Y + (y % 40 === 18 ? 25 : 0), 32, 7, '#61372a')
+          box(c, X, Y + (y % 40 === 18 ? 25 : 0), 32, 3, '#efa14f')
+          box(c, X, Y + (y % 40 === 18 ? 19 : -6), 7, 13, '#87432a')
+          box(c, X, Y + (y % 40 === 18 ? 19 : -6), 7, 4, '#ffe39a')
         }
       }
     }
