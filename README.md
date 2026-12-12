@@ -6,11 +6,17 @@ Daybloom is a local-first desktop planner with a farming RPG running above your 
 
 ![The Today view at sunset](docs/today.png)
 
-1. Select the flag to write today's goal or pick another date. The meter counts tasks finished today against today's total, including overdue work.
-2. Press **⌘ N** to add a task. Use the menu at the end of a row to start it, reschedule it, duplicate it or delete it. Click the circle to finish it.
-3. Switch to **Board** and drag cards between columns. **All tasks** includes undated tasks. **Upcoming** shows open tasks with future due dates.
+1. Select the flag to write today's goal. Switch dates to plan several days and save them together. The meter counts tasks finished today against today's total, including overdue work.
+2. Press **⌘ N** to add a task. Pick **Today**, **Tomorrow** or **No date**, or choose a date on the calendar. Use **Add time** for a specific deadline.
+3. Click a project or priority on a row or card to change it in place. Click the circle to finish a task or open the **…** menu to start, reschedule, duplicate or delete it. In **Board**, drag cards between columns to change status.
 4. Open **Farm journal** to review visits and trades, then spend coins on a barn cat, bees or a golden hen.
 5. Press play in the sidebar to stream music. Select the station name to switch channels.
+
+![Changing a task’s priority](docs/task.png)
+
+In a dropdown, type the first letters of an option or use the arrow keys, then press **Enter** to choose it. **Esc** closes the menu and keeps the current value. In **Search**, use **↑** and **↓** to highlight a result and **Enter** to edit it.
+
+**All tasks** includes undated tasks. **Upcoming** shows open tasks with future due dates. Filter by project and priority in either list or board view. Active filters stay visible below the heading even after you close the controls. Click **×** on a filter to remove it.
 
 The first launch includes a few editable examples. **Settings → Remove examples** keeps tasks and goals you edited. **Settings** also has lighting options, animation controls, and JSON backup and restore.
 
@@ -50,7 +56,7 @@ The lower left of the scene shows the current story, activity and speed. Click t
 
 Speed caps at 4×. Start or complete a fresh task to clear weeds and fix the gate. Reopening a finished task does not earn a second reward.
 
-Use **Pause farm** to freeze progress and wear, including while the app is closed. **Hide farm** keeps the simulation running. In Settings, choose **Valley time** for the day and night cycle or pin the lighting to **Daylight** or **Sunset**. Turning off **Animate the farm** keeps the simulation running with still frames.
+Use **Pause farm** to freeze progress and wear, including while the app is closed. **Hide farm** keeps the simulation running. Click **Show farm** above the planner to bring it back. In Settings, choose **Valley time** for the day and night cycle or pin the lighting to **Daylight** or **Sunset**. Turning off **Animate the farm** keeps the simulation running with still frames.
 
 ## Ask Pip
 
@@ -65,7 +71,7 @@ Try “Move unfinished Personal tasks to Saturday and set Saturday's goal to Get
 
 ## Storage and radio
 
-On macOS the desktop workspace lives in `~/Library/Application Support/com.daybloom.desktop/workspace.json`. Saves replace the file atomically and retain one previous copy, `workspace.previous.json`. The game saves completed activities with the workspace and reconstructs travel from elapsed time. Version 0.4 opens earlier workspaces and continues the existing farm. A farm that has already celebrated Lantern Night keeps its earnings and shipment count and starts with Nell’s first letter. The first load of an older save replans the unfinished action from the last completed tile. Export a dated backup before making a large change. Treat backups as private plaintext files. A failed load leaves the original untouched and allows you to choose a backup.
+On macOS the desktop workspace lives in `~/Library/Application Support/com.daybloom.desktop/workspace.json`. Saves replace the file atomically and retain one previous copy, `workspace.previous.json`. The game saves completed activities with the workspace and reconstructs travel from elapsed time. Version 0.5 opens earlier workspaces and continues the existing farm. A farm that has already celebrated Lantern Night keeps its earnings and shipment count and starts with Nell’s first letter. The first load of an older save replans the unfinished action from the last completed tile. Export a dated backup before making a large change. Treat backups as private plaintext files. A failed load leaves the original untouched and allows you to choose a backup.
 
 Tasks, goals and the simulation work offline. The four radio streams and Codex require connectivity. Radio starts only when you press play. [FluxFM ChillHop](https://www.fluxfm.de/chillhop) is the default and describes its selection as handpicked. Other choices include [I Love Chillhop](https://ilovemusic.de/ilovechillhop), [laut.fm Lofi](https://laut.fm/lofi) and Stream Africa. Broadcasters control availability and track selection. Track provenance is not independently verified.
 
