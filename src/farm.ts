@@ -1,4 +1,5 @@
-import { newWorld, maxEnergy, type World } from './game/state'
+import { newWorld, type World } from './game/state'
+import { encourage, gardenWeather, spells } from './game/garden'
 import { Routine } from './game/autoplay'
 export const SECOND = 1000
 export const HOUR = 3600 * SECOND
@@ -10,7 +11,8 @@ export type Farm = {
   paused: boolean
   elapsed: number
   turn: number
-  boost: number
+  gardenUntil: number
+  gardenNext: number
   coins: number
   xp: number
   crops: number
@@ -38,7 +40,8 @@ export function newFarm(now: number): Farm {
     paused: false,
     elapsed: 0,
     turn: 0,
-    boost: 0,
+    gardenUntil: 0,
+    gardenNext: 0,
     coins: 50,
     xp: 0,
     crops: 0,
@@ -47,72 +50,67 @@ export function newFarm(now: number): Farm {
     log: [{ at: now, text: 'Pip moved into the farmhouse.' }],
   }
 }
+// Growth tapers gently, then settles. No exponential grind, and old
+// levels and partial progress retain their original value.
+export function rank(f: Farm) {
+  const kept = f.world.stats.legacyLevels || 0
+  let level = kept + 1,
+    earned = f.xp - kept * 100,
+    needed = 100
+  while (needed < 400 && earned >= needed) {
+    earned -= needed
+    needed += 20
+    level++
+  }
+  return { level: level + Math.floor(earned / needed), earned: earned % needed, needed }
+}
 export function condition(f: Farm) {
   const hours = (f.last - f.progressAt) / HOUR
-  return { weeds: Math.max(0, Math.min(10, Math.floor(hours / 2))), broken: hours >= 24 }
-}
-export function pace(f: Farm) {
-  if (f.paused) return 0
-  const { weeds, broken } = condition(f)
-  return broken ? 0 : weeds ? 0.5 : 1 + f.boost
+  return { weeds: Math.max(0, Math.min(6, Math.floor(hours / 48))), broken: hours >= 7 * 24 }
 }
 export function note(f: Farm, text: string, at = f.last) {
   f.log.unshift({ at, text })
   if (f.log.length > 80) f.log.length = 80
 }
-// Advance to each wear threshold separately so sleeping and live play agree.
+// Move the simulation clock to each outcome, including during catch-up.
+// Check weather at that instant so a reload can't extend a passing shower.
 export function advance(f: Farm, now: number): Farm {
   if (now <= f.last) return f
+  if (f.paused) {
+    const gap = now - f.last
+    return {
+      ...f,
+      last: now,
+      progressAt: f.progressAt + gap,
+      gardenUntil: f.gardenUntil ? f.gardenUntil + gap : 0,
+      gardenNext: f.gardenUntil ? f.gardenNext + gap : 0,
+    }
+  }
   const next = { ...f, log: [...f.log], world: structuredClone(f.world) }
   const routine = new Routine(next)
-  if (next.paused) {
-    next.progressAt += now - next.last
-    next.last = now
-    return next
+  // After a long absence Pip rests. Never fast-forward through entire
+  // seasons, or generate a queue of missed chores for the returning player.
+  const end = Math.min(now, f.last + 90 * 60 * SECOND)
+  while (next.last < end) {
+    const job = routine.plan()
+    const work = Math.min(end - next.last, Math.max(0, job.duration - next.elapsed))
+    next.elapsed += work
+    next.last += work
+    if (next.elapsed < job.duration) break
+    next.elapsed = 0
+    note(next, routine.complete(job))
   }
-  while (next.last < now) {
-    const speed = pace(next)
-    if (!speed) {
-      next.last = now
-      break
-    }
-    const threshold = next.progressAt + (condition(next).weeds ? 24 : 2) * HOUR
-    const until = Math.min(now, threshold)
-    let total = next.elapsed + (until - next.last) * speed
-    while (total >= 4200) {
-      const job = routine.plan()
-      if (total < job.duration) break
-      total -= job.duration
-      note(next, routine.complete(job), Math.round(until - total / speed))
-    }
-    next.elapsed = total
-    next.last = until
-    if (until === threshold) {
-      next.boost = 0
-      note(
-        next,
-        condition(next).broken
-          ? 'The garden gate broke. Pip is waiting for task progress.'
-          : 'Weeds are growing. Start or finish a task to help Pip.',
-      )
-    }
-  }
+  next.last = now
+  if (now >= next.gardenUntil) next.gardenUntil = next.gardenNext = 0
   return next
 }
+
 export function reward(f: Farm, done: boolean, task: string) {
   const { weeds, broken } = condition(f)
   f.progressAt = f.last
-  f.boost = Math.min(3, f.boost + (done ? 0.5 : 0.25))
-  f.xp += done ? 25 : 5
-  if (done) f.coins += 15
-  if (f.world) {
-    const w = f.world
-    w.energy = Math.min(maxEnergy(w), w.energy + (done ? 30 : 10))
-    if (done) {
-      w.seeds[(w.stats.tasks || 0) % 5] += 3
-      w.stats.tasks = (w.stats.tasks || 0) + 1
-    }
-  }
   if (weeds) note(f, broken ? 'Pip mended the gate and cleared the garden.' : 'Pip cleared the weeds.')
-  note(f, done ? 'Finished “' + task + '” · +25 XP, +15 coins' : 'Started “' + task + '” · +5 XP')
+  if (done) {
+    encourage(f)
+    note(f, 'Finished “' + task + '” · ' + spells[gardenWeather(f)!].name + ' in the garden.')
+  } else note(f, 'Started “' + task + '”.')
 }

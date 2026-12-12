@@ -246,7 +246,8 @@ export class Painter {
     const outdoor = w.room === 0,
       home = w.room === 6,
       night = g.light >= 1080
-    const rain = outdoor && weather(w.day) !== 'Clear'
+    const shower = g.sky === 'Rain' && weather(w.day) === 'Clear' && g.px < 30 && g.py < 29
+    const rain = outdoor && (weather(w.day) !== 'Clear' || shower)
     const season = seasonsOf(w.day)
     // Keep the yard steady for short jobs. Follow Pip beyond its edges.
     const s = outdoor
@@ -401,6 +402,46 @@ export class Painter {
         const flash = (now / 580) % 8
         if (flash < 5 && flash % 2 < 0.8) this.glow(pos(77), pos(54) - 150, 188, '#fff4b891')
       }
+      // Four roadside beds are replanted in turn as the valley prospers.
+      const colors = [
+        '#ffe279',
+        '#8cafff',
+        '#bc8bf1',
+        '#ffbd39',
+        '#ff98c6',
+        '#688dff',
+        '#ff9337',
+        '#ffc087',
+        '#bd80fa',
+        '#fa4c62',
+        '#f7fafc',
+        '#e99ace',
+      ]
+      for (const [i, [x, y]] of [
+        [16, 17],
+        [20, 17],
+        [16, 22],
+        [20, 22],
+      ].entries()) {
+        const species = w.stats['border' + i]
+        if (species === undefined || !inside(x, y)) continue
+        const petal = colors[species] ?? '#fff0c1'
+        const a = pos(x),
+          b = pos(y)
+        oval(c, a, b + 6, 20, 7, '#472e3a66')
+        box(c, a - 17, b - 1, 34, 9, '#703c34')
+        box(c, a - 18, b, 36, 4, '#de8251')
+        for (let n = 0; n < 7; n++) {
+          const stem = a - 14 + n * 4.5,
+            h = 7 + hash(n, species) * 10
+          const u = stem + Math.round(Math.sin(now / 1100 + n * 0.3) * 1.5)
+          box(c, stem - 1, b - h, 2, h, '#28603b')
+          box(c, stem - 3, b - 5, 6, 4, '#82b849')
+          box(c, u - 4, b - h - 2, 8, 5, petal)
+          box(c, u - 2, b - h - 4, 4, 9, petal)
+          box(c, u - 1, b - h - 1, 3, 3, '#ffec8b')
+        }
+      }
       for (const [k, p] of Object.entries(w.plots)) {
         const [x, y] = point(k)
         if (!inside(x, y)) continue
@@ -538,10 +579,38 @@ export class Painter {
         },
       ])
     }
+    const bird = g.job.bird
+    if (bird && inside(...bird.tile)) {
+      const [x, y] = bird.tile
+      draw.push([
+        y + 1.2,
+        () => {
+          const flit = Math.max(0, Math.sin(now / 2100)) ** 5
+          const dir = g.px > x ? 1 : -1
+          const a = pos(x) + dir * (Math.round(Math.sin(now / 2400) * 6) + 6)
+          const b = pos(y) - 15 - Math.round(flit * 32 + 2 * Math.sin(now / 450))
+          oval(c, a, pos(y) + 3, 11, 4, '#29254456')
+          c.save()
+          c.translate(a, b)
+          c.scale(dir, 1)
+          box(c, -9, -5, 18, 13, '#382b46')
+          box(c, 0, -11, 11, 13, '#382b46')
+          box(c, -7, -4, 15, 10, bird.breast)
+          box(c, 1, -9, 9, 8, bird.crown)
+          box(c, -14, -4, 7, 4, bird.crown)
+          box(c, -9, flit > 0.1 ? -6 + Math.round(Math.sin(now / 70) * 6) : -4, 11, 7, bird.crown)
+          box(c, 6, -7, 3, 3, '#271f32')
+          box(c, 10, -4, 5, 3, '#ffb544')
+          box(c, -4, 8, 2, 3, '#bb6a2d')
+          box(c, 3, 8, 2, 3, '#bb6a2d')
+          c.restore()
+        },
+      ])
+    }
     const px = pos(g.px),
       py = pos(g.py) + 11,
       moving = g.moving
-    const sailing = g.job.boat && !g.broken
+    const sailing = !!g.job.boat
     if (outdoor && w.stats.lit && !sailing) {
       const moored =
         w.stats.returnDock ||
@@ -623,7 +692,7 @@ export class Painter {
       const tint = Math.min(0.92, Math.max(0, (g.light - 1020) / 170))
       c.save()
       c.globalCompositeOperation = 'multiply'
-      if (rain) box(c, x0 * T - 2, y0 * T - 2, W * T + 5, H * T + 5, '#8aa6dd80')
+      if (rain) box(c, x0 * T - 2, y0 * T - 2, W * T + 5, H * T + 5, shower ? '#b8d6ff32' : '#8aa6dd80')
       if (g.light > 970 && g.light < 1200)
         box(
           c,
@@ -682,7 +751,7 @@ export class Painter {
     if (outdoor && w.completedDay === w.day && inside(43, 32)) this.landing(now)
     if (outdoor) {
       const snow = weather(w.day) === 'Snow'
-      for (let i = 0; i < (rain ? 200 : 35); i++) {
+      for (let i = 0; i < (rain ? (shower ? 95 : 200) : 35); i++) {
         const a = x0 * T + (hash(i, 7) * W * T + Math.sin(i + now / 2000) * 9)
         const b =
           y0 * T + ((hash(i, 3) * H * T + now * (rain ? (snow ? 0.033 : 0.37) : 0.009)) % (H * T))
@@ -709,7 +778,7 @@ export class Painter {
         oval(c, x + 1, y - 3, 4, 1.7 + Math.sin(u * 18), '#fffad3d9')
       }
     }
-    if (g.broken) {
+    if (outdoor && g.broken) {
       c.save()
       c.translate(pos(18), pos(21))
       for (const d of [-1, 1]) {
@@ -724,12 +793,12 @@ export class Painter {
       }
       c.restore()
     }
-    if (g.bubble && !sailing && !g.job.line) {
+    if (g.bubble && !sailing && (!g.leg.main || !g.job.line)) {
       const y = py - 62 + Math.sin(now / 420) * 1.6
       oval(c, px, y - 9, 13, 13, '#522e35')
       oval(c, px, y - 10, 12, 12, '#fff4d0')
       box(c, px - 2, y + 1, 4, 3, '#fff4d0')
-      this.draw(...sprite(g.job.icon), px, y - 1, 17, 17)
+      this.draw(...sprite(g.leg.icon), px, y - 1, 17, 17)
     }
     const grad = c.createRadialGradient(px, py, Math.min(W, H) * 6, px, py, Math.hypot(W, H) * 17)
     grad.addColorStop(0, '#261b2100')

@@ -21,20 +21,30 @@ test('the task list and board each have a single automatic valley header', async
   await click(p, 'Board')
   await expect(p.locator('.board')).toBeVisible()
   await expect(p.locator('.farm canvas')).toHaveCount(1)
-  await expect.poll(async () => (await save(p)).world.stats.harvest, { timeout: 8000 }).toEqual(1)
-  await expect(p.locator('.activity')).toContainText('Planting')
+  expect((await save(p)).turn).toEqual(0)
+  await p.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem('daybloom.v1')!)
+    data.farm.last = Date.now() - 140000
+    localStorage.setItem('daybloom.v1', JSON.stringify(data))
+  })
+  await p.reload()
+  await expect.poll(async () => (await save(p)).world.stats.harvest).toEqual(1)
+  expect((await save(p)).turn).toEqual(1)
   await p.reload()
   await expect(p.locator('.board')).toBeVisible()
   expect((await save(p)).world.stats.harvest).toBe(1)
 })
-test('progress in the planner boosts Pip, undo restores the bonus and shortcuts stay in the planner', async ({
+test('completing a task brings rain, undo restores the forecast and shortcuts stay in the planner', async ({
   page: p,
 }) => {
   await click(p, 'Complete Pick up groceries')
-  await expect(p.locator('.multiplier')).toHaveText('1.5×')
+  await expect(p.locator('.garden-weather')).toHaveText('Soft rain')
+  await expect(p.locator('.reward')).toContainText('rain')
+  await expect(p.locator('.multiplier')).toHaveCount(0)
   await expect.poll(async () => (await save(p)).world.stats.tasks).toBe(1)
   await click(p, 'Undo')
-  await expect(p.locator('.multiplier')).toHaveText('1×')
+  await expect(p.locator('.garden-weather')).toHaveCount(0)
+  await expect(p.locator('.reward')).toHaveCount(0)
   await p.keyboard.press('Control+n')
   const input = p.getByLabel('Task title')
   await input.pressSequentially('wasd bjmp 123')
@@ -52,9 +62,12 @@ test('progress in the planner boosts Pip, undo restores the bonus and shortcuts 
 test('the valley continues offscreen, pauses on request and resumes on its own after reload', async ({
   page: p,
 }) => {
+  await p.clock.install()
+  await p.reload()
   await click(p, 'Hide farm')
   await expect(p.locator('.farm')).toHaveCount(0)
-  await expect.poll(async () => (await save(p)).turn, { timeout: 8000 }).toBeGreaterThanOrEqual(1)
+  await p.clock.fastForward(150000)
+  await expect.poll(async () => (await save(p)).turn).toBeGreaterThanOrEqual(1)
   await click(p, 'Show farm')
   await click(p, 'Pause farm')
   await p.reload()
@@ -63,14 +76,17 @@ test('the valley continues offscreen, pauses on request and resumes on its own a
   await p.waitForTimeout(500)
   expect((await save(p)).turn).toBe(state.turn)
   await click(p, 'Resume farm')
-  await expect.poll(async () => (await save(p)).turn, { timeout: 8000 }).toBeGreaterThan(state.turn)
+  await p.clock.fastForward(150000)
+  await expect.poll(async () => (await save(p)).turn).toBeGreaterThan(state.turn)
 })
 test('no intervention is needed at night, in the mines, at the market or after the festival', async ({
   page: p,
 }) => {
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const data = JSON.parse(localStorage.getItem('daybloom.v1')!)
-    data.farm.last = data.farm.progressAt = Date.now() - 3600000
+    const { advance } = await import('/src/farm.ts' as string)
+    data.farm.last = data.farm.progressAt = Date.now() - 32 * 3600000
+    for (let i = 0; i < 32; i++) data.farm = advance(data.farm, data.farm.last + 3600000)
     localStorage.setItem('daybloom.v1', JSON.stringify(data))
   })
   await p.reload()
@@ -92,7 +108,7 @@ test('the live map follows a crossing and the letter album keeps the story after
     const { Routine } = await import('/src/game/autoplay.ts' as string)
     const data = JSON.parse(localStorage.getItem('daybloom.v1')!)
     const r = new Routine(data.farm)
-    for (let i = 0; i < 1600; i++) {
+    for (let i = 0; i < 4200; i++) {
       const j = r.plan()
       if (j.boat && r.w.stats.letters >= 7) {
         data.farm.elapsed = j.walk / 2

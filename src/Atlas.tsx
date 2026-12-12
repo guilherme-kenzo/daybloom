@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Compass } from 'lucide-react'
 import type { Farm } from './farm'
-import { condition } from './farm'
 import { View } from './game/view'
 import { width, height, ground, hash, landscape, docks, region, type XY } from './game/map'
 import { newWorld } from './game/state'
@@ -92,8 +91,7 @@ export function Atlas({ farm }: { farm: Farm }) {
     drawValley(map.current!)
   }, [])
   const { world: w } = farm
-  const { broken } = condition(farm)
-  const route = w.room || broken ? [] : [[w.x, w.y], ...view.job.route]
+  const route = w.room ? [] : [[w.x, w.y], ...view.job.route]
   useEffect(() => {
     const tick = () => {
       view.sample(Date.now(), 'auto', false)
@@ -163,7 +161,7 @@ export function Atlas({ farm }: { farm: Farm }) {
       <div className="map-caption">
         <i />
         Pip · <strong ref={where} />
-        <span>{broken ? 'Gate needs repair' : farm.paused ? 'Farm paused' : view.job.label}</span>
+        <span>{farm.paused ? 'Farm paused' : view.job.label}</span>
       </div>
       <p className="explain">{currentStory(w).story}</p>
     </div>

@@ -1,5 +1,7 @@
 import { chapters, chapterReady, deliveryFor, correspondents, fragments, floorScenes } from './story'
 import type { Farm } from '../farm'
+import { shareSurplus, tend } from './garden'
+import { betweenTrips, sighting } from './wildlife'
 import {
   Grid,
   landscape,
@@ -12,7 +14,7 @@ import {
   type Kind,
 } from './map'
 import {
-  award,
+  practice,
   closeFriends,
   count,
   crops,
@@ -41,6 +43,7 @@ import {
 export interface Job {
   label: string
   boat?: boolean
+  bird?: ReturnType<typeof sighting>
   line?: string
   tile: XY
   route: XY[]
@@ -100,7 +103,10 @@ export class Routine {
         },
       }
     }
-    const walk = route.length * (w.perks.includes('Boots') ? 200 : 265)
+    const walk = route.length * (w.perks.includes('Boots') ? 340 : 420)
+    // Each outing has time to prepare, look around and work. Travel and
+    // ambient animation run at their own natural cadence.
+    const work = 94_000 + ((this.f.turn * 13 + icon * 7) % 41) * 1000
     return {
       tile,
       label,
@@ -109,7 +115,7 @@ export class Routine {
       route,
       walk,
       tool,
-      duration: walk + (tool === 6 ? 7200 : tool ? 4200 : 6200),
+      duration: walk + work,
     }
   }
   private nearest(kinds: Kind[]) {
@@ -160,7 +166,7 @@ export class Routine {
           (id === 10 ? 3 : id === 12 ? 1 : 2) * (w.perks.includes('Steel tools') ? 2 : 1) +
           (id === 12 && closeFriends(w, 3) ? 1 : 0)
         gain(w, id, qty)
-        award(this.f, w, 1, 4)
+        practice(this.f, 1)
         w.depletion[t.id] = w.day + (id === 10 ? 3 : 1)
         if (w.room) {
           count(w, 'dug' + w.room)
@@ -209,7 +215,7 @@ export class Routine {
           p.crop = seed
           p.age = 0
           count(w, 'plant')
-          award(f, w, 0, 1)
+          practice(f, 0)
           if (weather(w.day) === 'Rain') p.wet = true
           return 'Planted ' + crops[seed].name.toLowerCase() + ' seeds.'
         },
@@ -249,7 +255,7 @@ export class Routine {
               count(w, 'water')
             }
           }
-          award(f, w, 0, 1)
+          practice(f, 0)
           return 'Watered ' + total + (total === 1 ? ' plot.' : ' plots.')
         },
         2,
@@ -268,7 +274,7 @@ export class Routine {
             (f.upgrades.includes('hen') ? 2 : 1)
           gain(w, 5 + crop, qty)
           count(w, 'harvest')
-          award(f, w, 0, 4)
+          practice(f, 0)
           p.age = 0
           p.crop = -1
           p.wet = false
@@ -302,7 +308,7 @@ export class Routine {
         gain(w, id, closeFriends(w, 2) ? 2 : 1)
         count(w, 'fish')
         if (w.chapter === 2) count(w, 'crewCatch')
-        award(this.f, w, 2, 9)
+        practice(this.f, 2)
         const pearl = w.stats.fish % (w.perks.includes('Silk line') ? 2 : 4) === 0
         if (pearl) gain(w, 33)
         return 'Caught ' + items[id].toLowerCase() + (pearl ? ' and found a pearl!' : '.')
@@ -323,7 +329,7 @@ export class Routine {
       const eggs = w.hens + 1 + Number(f.upgrades.includes('hen'))
       gain(w, 15, eggs)
       gain(w, 25, w.cows)
-      award(f, w, 0, 6)
+      practice(f, 0)
       return (
         (feed ? 'Fed the animals' : 'Replenished the hay') +
         ' and collected ' +
@@ -341,7 +347,7 @@ export class Routine {
     if (w.talked[i] !== w.day) {
       w.talked[i] = w.day
       w.bonds[i]++
-      award(this.f, w, 3, 3)
+      practice(this.f, 3)
     }
   }
   // Keep supplies promised to a neighbor in the pack through market day.
@@ -393,7 +399,7 @@ export class Routine {
         count(w, 'order')
         const gold = prices[id] * n + 45
         this.f.coins += gold
-        award(this.f, w, 3, 10)
+        practice(this.f, 3)
         return (
           'Delivered ' + n + ' ' + items[id].toLowerCase() + ' to ' + p.name + ' for ' + gold + ' coins.'
         )
@@ -515,7 +521,7 @@ export class Routine {
       const [action, line, icon] = floorScenes[floor - 1]
       return this.scene([12, 2], action, icon, line, () => {
         w.stats['seal' + floor] = 1
-        award(this.f, w, 1, 5)
+        practice(this.f, 1)
       })
     }
     if ((w.stats.excavated || 0) < 3) {
@@ -591,8 +597,8 @@ export class Routine {
       path,
     )
     job.boat = true
-    job.walk = path.length * 265
-    job.duration = job.walk + 1600
+    job.walk = path.length * 980
+    job.duration = job.walk + 5000
     return job
   }
   private festival() {
@@ -668,12 +674,13 @@ export class Routine {
       contact.name + ' · “' + route.reply + '”',
       () => {
         this.f.coins += route.gold
-        award(this.f, w, 3, 50)
+        practice(this.f, 3)
         count(w, 'shipments')
         count(w, 'letters')
         count(w, 'mail' + route.author)
         s.parcel = s.arrived = s.errand = 0
         s.sailed = w.day
+        s.nextTrip = w.day + (s.letters >= 7 ? 7 : 3)
         if (route.dock) s.returnDock = route.dock
         else {
           count(w, 'festival')
@@ -894,7 +901,7 @@ export class Routine {
         pay(w, r.cost)
         const qty = kitchen && w.perks.includes('Star press') ? 2 : 1
         gain(w, id, qty)
-        award(this.f, w, 3, 6)
+        practice(this.f, 3)
         count(w, kitchen ? 'cook' : 'build')
         return 'Made ' + qty + ' ' + items[id].toLowerCase() + ' at the ' + r.place.toLowerCase() + '.'
       },
@@ -1061,6 +1068,31 @@ export class Routine {
     )
       return this.fish()
   }
+  // Days between big trips still have a purpose. Pip tends the farm,
+  // looks in on a neighbor and makes a drawing for the field notebook.
+  private villageDay(): Job {
+    const w = this.w,
+      s = w.stats
+    if (s.market !== w.day) return this.market()
+    const friend = (w.day + Math.floor(w.day / 7)) % 4
+    if (w.talked[friend] !== w.day) return this.visit(friend)
+    if (s.sketch === w.day) return this.home()
+    const bird = sighting(w.day, w.chapter === 8)
+    const job = this.scene(
+      bird.tile,
+      'Sketching a ' + bird.name.toLowerCase(),
+      19,
+      bird.name + ' · “' + bird.note + '”',
+      () => {
+        s.sketch = w.day
+        s['bird' + bird.index] = w.day
+        count(w, 'sketches')
+        this.finishDay()
+      },
+    )
+    job.bird = bird
+    return job
+  }
   plan(): Job {
     const w = this.w,
       s = w.stats
@@ -1093,6 +1125,7 @@ export class Routine {
       const adoption = this.adoption()
       if (adoption) return adoption
     }
+    if (betweenTrips(w)) return this.villageDay()
     if (w.chapter === 2 || w.chapter === 5)
       return (w.chapter === 2 ? this.supplies() : undefined) ?? this.story() ?? this.home()
     if (s.market !== w.day) {
@@ -1174,7 +1207,17 @@ export class Routine {
       w.energy = Math.min(maxEnergy(w), w.energy + (snack ? 32 : 10))
     }
     w.energy -= job.tool >= 4 ? 3 : 1
-    const result = job.finish()
+    const savings = this.f.coins
+    const picked = job.tool === 1 && job.icon >= 5 && job.icon <= 9 ? job.icon - 5 : undefined
+    let result = job.finish()
+    result += tend(this.f, picked)
+    if (day !== w.day) {
+      this.f.xp += 2
+      if (this.f.last - this.f.progressAt >= 7 * 24 * 3600_000) {
+        this.f.progressAt = this.f.last
+        result += ' Pip fixed the old gate and tidied the beds.'
+      }
+    }
     if (w.day === day) {
       count(w, 'shift')
       w.time = Math.min(1439, Math.max(w.time, 420 + shift(w) * 24))
@@ -1185,10 +1228,11 @@ export class Routine {
     if (chapterReady(w)) {
       const chapter = chapters[w.chapter++]
       this.f.coins += chapter.gold
-      this.f.xp += 40
+      this.f.xp += 3
+      w.stats.nextTrip = w.day + [0, 2, 3, 4, 3, 2, 3, 4, 2][w.chapter]
       record(w, chapter.ending)
-      return result + ' Chapter complete · ' + chapter.name + ' (+' + chapter.gold + ' coins, +40 XP).'
+      result += ' Chapter complete · ' + chapter.name + ' (+' + chapter.gold + ' coins, +3 XP).'
     }
-    return result
+    return result + shareSurplus(this.f, savings)
   }
 }

@@ -1,4 +1,5 @@
 import { newWorld, worldSchema } from './game/state'
+import { Routine } from './game/autoplay'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { z } from 'zod'
 import { starter, statuses, type Data } from './model'
@@ -46,7 +47,8 @@ const schema = z.object({
     paused: z.boolean(),
     elapsed: z.number().min(0).max(800000),
     turn: whole,
-    boost: z.number().min(0).max(3),
+    gardenUntil: whole.default(0),
+    gardenNext: whole.default(0),
     coins: whole,
     xp: whole,
     crops: whole,
@@ -76,7 +78,24 @@ export function decode(raw: string): Data {
     if (world.chapter >= 8) world.stats.homecoming = 1
     if (world.room > 0 && world.room < 6) world.stats.market = world.day
   }
-  return { ...workspace, farm: { ...farm, world } }
+  // Existing savings and skills stay earned. A parcel already on the ferry
+  // must still reach the same address when the new mail rounds begin.
+  if (world.stats.lastClassicLetter === undefined) {
+    world.stats.lastClassicLetter = (world.stats.letters || 0) + Number(!!world.stats.parcel)
+  }
+  const restored = { ...farm, world }
+  if (world.stats.legacyLevels === undefined) {
+    world.stats.legacyLevels = Math.floor(farm.xp / 100)
+    // Preserve the exact walking or sailing position from the faster clock.
+    if (farm.elapsed) {
+      const job = new Routine(restored).plan()
+      const oldWalk = job.route.length * (job.boat || !world.perks.includes('Boots') ? 265 : 200)
+      restored.elapsed = Math.round(
+        farm.elapsed < oldWalk ? (farm.elapsed * job.walk) / oldWalk : job.walk + farm.elapsed - oldWalk,
+      )
+    }
+  }
+  return { ...workspace, farm: restored }
 }
 export async function load(): Promise<Data> {
   const raw = desktop ? await invoke<string | null>('load') : localStorage.getItem(key)

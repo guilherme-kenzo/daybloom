@@ -1,11 +1,13 @@
 import { useRef, useEffect, useState, useMemo } from 'react'
-import { ChevronsRight, Pause, Play, ChevronUp, CloudRain, Snowflake, Sun, Moon } from 'lucide-react'
-import { condition, pace, upgrades, type Farm } from './farm'
+import { Pause, Play, ChevronUp, CloudRain, Snowflake, Sun, Moon } from 'lucide-react'
+import { rank, upgrades, type Farm } from './farm'
+import { gardenWeather, spells, farmSky, GARDEN_COST, borderName } from './game/garden'
 import { View } from './game/view'
 import { Painter, loadArt } from './game/paint'
-import { skills, items, people, weather, seasons, seasonsOf, favors } from './game/state'
+import { skills, items, people, seasons, seasonsOf, favors } from './game/state'
 import { Atlas } from './Atlas'
-import { chapters, deliveryFor, correspondents, cargo, currentStory } from './game/story'
+import { birds, farmYear, sighting, betweenTrips } from './game/wildlife'
+import { chapters, deliveryFor, correspondents, cargo, currentStory, letterFor } from './game/story'
 import { region } from './game/map'
 import { sprite, iconStyle } from './game/art'
 import type { Data } from './model'
@@ -60,7 +62,7 @@ function Valley({
     const render = (ts: number) => {
       if (dead) return
       const { view, scene, motion } = settings.current
-      const run = motion && !reduced.matches && !!pace(view.f)
+      const run = motion && !reduced.matches && !view.f.paused
       if (
         prevView !== view ||
         prevScene !== scene ||
@@ -72,19 +74,16 @@ function Valley({
         const now = view.sample(Date.now(), scene, run)
         try {
           painter.paint(now)
-          if (caption.current) caption.current.hidden = !(view.bubble && view.job.line && !view.broken)
+          if (caption.current) caption.current.hidden = !(view.bubble && view.job.line && view.leg.main)
           const name = region(view.w)
           const { job, f } = view
-          const enRoute =
-            job.walk > 3200 && !job.boat && f.elapsed + (Date.now() - f.last) * pace(f) < job.walk
+          const enRoute = view.leg === view.legs[0] && !job.boat && view.walking
           const target = region({ ...f.world, x: job.tile[0], y: job.tile[1] })
           const label = f.paused
             ? 'Farm paused'
-            : view.broken
-              ? 'Gate needs repair'
-              : enRoute && name !== target
-                ? 'On the way to ' + target
-                : job.label
+            : enRoute && name !== target
+              ? 'On the way to ' + target
+              : view.leg.label
           if (step.current && step.current.textContent !== label) step.current.textContent = label
           if (place.current && place.current.textContent !== name) place.current.textContent = name
         } catch {
@@ -139,21 +138,22 @@ type Props = {
   pause: () => void
   journal: () => void
   atlas: () => void
-  bonus: string
+  bloom: number
 }
-export function FarmView({ data, collapse, pause, journal, atlas, bonus }: Props) {
+export function FarmView({ data, collapse, pause, journal, atlas, bloom }: Props) {
   const { farm } = data
   const view = useMemo(() => new View(farm), [farm])
   const w = farm.world
   const place = useRef<HTMLSpanElement>(null),
     step = useRef<HTMLSpanElement>(null)
   const tale = currentStory(w)
-  const { weeds, broken } = condition(farm)
-  const activity = farm.paused ? 'Farm paused' : broken ? 'Gate needs repair' : view.job.label
+  const { level, earned, needed } = rank(farm)
+  const spell = gardenWeather(farm)
+  const activity = farm.paused ? 'Farm paused' : view.job.label
   const Sky =
-    weather(w.day) === 'Rain'
+    view.sky === 'Rain'
       ? CloudRain
-      : weather(w.day) === 'Snow'
+      : view.sky === 'Snow'
         ? Snowflake
         : data.scene === 'sunset' || (data.scene === 'auto' && w.time >= 1080)
           ? Moon
@@ -165,11 +165,11 @@ export function FarmView({ data, collapse, pause, journal, atlas, bonus }: Props
         <button
           className="glass level"
           onClick={journal}
-          title={'Farm journal · ' + (farm.xp % 100) + '/100 XP'}
+          title={'Farm journal · ' + earned + '/' + needed + ' XP'}
         >
-          <Pixel name="star" size={20} /> Lv. {Math.floor(farm.xp / 100) + 1}
+          <Pixel name="star" size={20} /> Lv. {level}
           <span className="xp">
-            <i style={{ width: (farm.xp % 100) + '%' }} />
+            <i style={{ width: (100 * earned) / needed + '%' }} />
           </span>
         </button>
         <button className="glass coins" onClick={journal} title="Farm shop">
@@ -178,6 +178,12 @@ export function FarmView({ data, collapse, pause, journal, atlas, bonus }: Props
         </button>
       </div>
       <div className="hud top-right">
+        {spell && (
+          <button className="glass garden-weather" onClick={journal} title={spells[spell].detail}>
+            <Pixel name={spell === 'shower' ? 'can' : spell === 'bloom' ? 'bee' : 'sprout'} size={19} />
+            {spells[spell].name}
+          </button>
+        )}
         <button
           className="glass square"
           onClick={pause}
@@ -199,29 +205,30 @@ export function FarmView({ data, collapse, pause, journal, atlas, bonus }: Props
         {seasons[seasonsOf(w.day)]} {((w.day - 1) % 7) + 1}
         <span ref={place} />
       </button>
-      {(weeds > 0 || broken) && (
-        <div className="hud glass wear">
-          {broken ? 'Gate broken' : 'Weeds spreading'} · Start a task to help Pip
-        </div>
-      )}
       <button className="hud glass activity" onClick={journal} title="Open farm journal">
-        <span
-          className="online"
-          style={{ background: weeds ? '#ffb761' : farm.paused ? '#ccc' : undefined }}
-        />
+        <span className="online" style={{ background: farm.paused ? '#ccc' : undefined }} />
         <span className="act-lines">
-          <small>{w.completedDay === w.day ? 'Lantern Night' : tale.name}</small>
+          <small>
+            {w.completedDay === w.day
+              ? 'Lantern Night'
+              : betweenTrips(w)
+                ? 'A day in the valley'
+                : tale.name}
+          </small>
           <span ref={step}>{activity}</span>
         </span>
-
-        <span className="multiplier">
-          <ChevronsRight size={17} />
-          {pace(farm)}×
-        </span>
       </button>
-      {bonus && (
-        <div className="reward" key={bonus}>
-          {bonus}
+      {!!bloom && spell && (
+        <div className={'reward' + (data.motion ? '' : ' still')} key={bloom} role="status">
+          <span className="bud">
+            <Pixel name="sprout" size={26} />
+            <Pixel name="heart" size={13} />
+          </span>
+          {farm.paused ? 'Your garden is ready when you are' : spells[spell].line}
+          <i />
+          <i />
+          <i />
+          <i />
         </div>
       )}
     </section>
@@ -244,7 +251,13 @@ export function Journal({
   const w = farm.world
   const chapter = chapters[w.chapter]
   const delivery = deliveryFor(w)
+  const { level, earned, needed } = rank(farm)
   const letters = w.stats.letters || 0
+  const recent = Array.from({ length: Math.min(4, Math.max(0, letters - cargo.length)) }, (_, i) =>
+    letterFor(w, letters - i),
+  )
+  const spell = gardenWeather(farm)
+  const newest = w.stats.borders ? w.stats['border' + ((w.stats.borders - 1) % 4)] : undefined
   const { delivered: showReply, story: tale, name: title } = currentStory(w)
   const activity = useMemo(() => new View(farm).job.label, [farm])
   return (
@@ -259,6 +272,25 @@ export function Journal({
       {tab === 4 && <Atlas farm={farm} />}
       {tab === 5 && (
         <>
+          {recent.length > 0 && (
+            <>
+              <div className="atlas-title">
+                Recent mail <span>{letters.toLocaleString()} letters received</span>
+              </div>
+              {recent.map((d, i) => (
+                <article className="letter" key={letters - i}>
+                  <div>
+                    <strong>{d.name}</strong>
+                    <small>
+                      {correspondents[d.author].name} · {d.destination}
+                    </small>
+                    <p>{d.reply}</p>
+                  </div>
+                  <i style={iconStyle('horizons', 12 + d.author)} />
+                </article>
+              ))}
+            </>
+          )}
           <div className="atlas-title">
             The night post
             <span>
@@ -319,6 +351,21 @@ export function Journal({
               {farm.friendship} visits
             </span>
           </div>
+          {betweenTrips(w) && (
+            <div className="local-day">
+              <Pixel name="bud" size={22} />
+              <div>
+                <strong>A day in the valley</strong>
+                <p>
+                  {w.stats.sketch === w.day
+                    ? 'Pip tucked a new sketch into the diary.'
+                    : 'After market, Pip will take the sketchbook to ' +
+                      sighting(w.day, w.chapter === 8).place +
+                      '.'}
+                </p>
+              </div>
+            </div>
+          )}
           <div className="story-card">
             <div className="story-heading">
               <Item id={chapter ? 31 : 29} />
@@ -334,7 +381,7 @@ export function Journal({
             <p>{tale}</p>
             <div className="story-action">
               <i className="online" />
-              {condition(farm).broken ? 'Gate needs repair' : farm.paused ? 'Farm paused' : activity}
+              {farm.paused ? 'Farm paused' : activity}
             </div>
             {chapter ? (
               chapter.goals.map(([id, name, total]) => (
@@ -370,15 +417,40 @@ export function Journal({
               ))
             )}
           </div>
+          <div className="garden-note">
+            <Pixel name={spell === 'shower' ? 'can' : 'sprout'} size={30} />
+            <div>
+              <strong>{spell ? spells[spell].name : 'A little help for the garden'}</strong>
+              <p>
+                {spell && spells[spell].detail + ' '}The first time you finish a task, the garden gets 20
+                minutes of gentle care. Another finish refreshes the same spell. Pip takes care of the
+                farm while you rest.
+              </p>
+            </div>
+          </div>
           <p className="explain">
-            Pip handles every quest, trade and upgrade. Starting a task adds 5 XP and 0.25× speed.
-            Finishing one adds 25 XP, 15 coins, 3 seeds and 0.5× speed. Each task earns rewards once.
-            Speed caps at 4×.
+            Level {level} · {earned} of {needed} XP. Pip earns 1 XP for each craft practiced that day, 2
+            XP at bedtime and 3 XP for finishing a chapter.
           </p>
-          <p className="explain">
-            Weeds slow the farm after two idle hours. After a day, the gate breaks. Start or finish a new
-            task to clear the weeds and repair the gate. Pause the farm to take a break.
-          </p>
+          {w.chapter === 8 || w.stats.borders || w.stats.gardenFund ? (
+            <>
+              <h3>Village garden</h3>
+              <p className="explain">
+                Pip keeps 1,500 coins for supplies and companions. Extra earnings help the neighbors
+                plant flowers along the farm path.
+              </p>
+              <div className="story-line">
+                <span>
+                  {newest !== undefined
+                    ? borderName(newest) + ' · ' + w.stats.borders.toLocaleString() + ' beds planted'
+                    : 'First flower bed'}
+                </span>
+                <strong>
+                  {(w.stats.gardenFund || 0).toLocaleString()} / {GARDEN_COST.toLocaleString()} coins
+                </strong>
+              </div>
+            </>
+          ) : null}
           <h3>Farm shop</h3>
           {upgrades.map((item, i) => {
             const owned = farm.upgrades.includes(item.id)
@@ -411,7 +483,8 @@ export function Journal({
       {tab === 1 && (
         <>
           <h3>
-            Day {w.day} · {seasons[seasonsOf(w.day)]} {((w.day - 1) % 7) + 1} · {weather(w.day)}
+            Year {farmYear(w.day)} · {seasons[seasonsOf(w.day)]} {((w.day - 1) % 7) + 1} ·{' '}
+            {farmSky(farm)}
           </h3>
           <p className="explain">
             Pip has {w.energy} energy, {w.water} watering charges, {w.hens} hens and {w.cows} cows.
@@ -491,6 +564,46 @@ export function Journal({
       )}
       {tab === 3 && (
         <>
+          {w.stats.sketches > 0 && (
+            <>
+              <div className="atlas-title">
+                Pip’s sketchbook{' '}
+                <span>
+                  Year {farmYear(w.day)} · {w.stats.sketches.toLocaleString()} sketches
+                </span>
+              </div>
+              <div className="sketches">
+                {birds
+                  .map(([name, crown, breast, note], i) => ({
+                    name,
+                    crown,
+                    breast,
+                    note,
+                    day: w.stats['bird' + i] || 0,
+                  }))
+                  .filter((b) => b.day)
+                  .sort((a, b) => b.day - a.day)
+                  .map((b) => (
+                    <article className="sketch" key={b.name}>
+                      <svg aria-hidden viewBox="0 0 32 27" shapeRendering="crispEdges">
+                        <path fill="#584237" d="M1 23h30v2H1zM12 19h2v4h-2zM19 19h2v4h-2z" />
+                        <path fill={b.breast} d="M7 11h18v7h-3v3H11v-3H7z" />
+                        <path fill={b.crown} d="M2 9h6V8h8V4h3V2h6v2h2v7h-8v4h-5v2H8v-3H2z" />
+                        <path fill="#291f36" d="M22 5h3v3h-3z" />
+                        <path fill="#f39d35" d="M27 8h4v3h-4z" />
+                      </svg>
+                      <div>
+                        <strong>{b.name}</strong>
+                        <small>
+                          {seasons[seasonsOf(b.day)]} {1 + ((b.day - 1) % 7)} · Year {farmYear(b.day)}
+                        </small>
+                        <p>{b.note}</p>
+                      </div>
+                    </article>
+                  ))}
+              </div>
+            </>
+          )}
           <h3>Valley news</h3>
           {w.history.slice(0, 8).map((text, i) => (
             <div className="log" key={i}>

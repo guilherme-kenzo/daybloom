@@ -1,5 +1,6 @@
 import type { World, Cost } from './state'
 import type { XY } from './map'
+import { recurringLetter } from './mail'
 
 type Chapter = {
   name: string
@@ -335,9 +336,7 @@ export const cargo: Delivery[] = [
       'I can see Gran from here, and she can see me. Pip, there’s a letter for you in the tree. It’s next week’s picnic order.',
   },
 ]
-export const postIndex = (w: World) => (w.stats.letters || 0) % cargo.length
-// Once the ribbon story has a resolution, the same families write back
-// with regular orders. Keep the first seven letters intact for the album.
+// Older saves may already have one of these orders on the boat.
 const rounds: Delivery[] = [
   {
     ...cargo[0],
@@ -410,7 +409,15 @@ const rounds: Delivery[] = [
     reply: 'We saved you a seat between me and Gran. You can see the little boats from here.',
   },
 ]
-export const deliveryFor = (w: World) => (w.stats.letters >= cargo.length ? rounds : cargo)[postIndex(w)]
+// Addresses are one-based. A parcel, its reply and the journal all resolve
+// the same letter even across midnight, a season change or an app restart.
+export function letterFor(w: World, number: number): Delivery {
+  if (number <= cargo.length) return cargo[number - 1]
+  const classic = Math.max(cargo.length, w.stats.lastClassicLetter || 0)
+  if (number <= classic) return rounds[(number - 1) % cargo.length]
+  return recurringLetter(cargo, number - classic - 1, (classic - 1) % cargo.length)
+}
+export const deliveryFor = (w: World) => letterFor(w, (w.stats.letters || 0) + 1)
 
 export const chapterReady = (w: World) =>
   !!chapters[w.chapter]?.goals.every(([k, , n]) => (w.stats[k] || 0) >= n)
@@ -420,7 +427,7 @@ export function currentStory(w: World) {
   if (chapter) return { name: chapter.name, story: chapter.story, delivered: false }
   const n = w.stats.letters || 0
   const delivered = n > 0 && w.stats.sailed === w.day && !w.stats.parcel
-  const route = delivered ? (n <= cargo.length ? cargo : rounds)[(n - 1) % cargo.length] : deliveryFor(w)
+  const route = delivered ? letterFor(w, n) : deliveryFor(w)
   return {
     name: route.name,
     story: delivered ? correspondents[route.author].name + ' · “' + route.reply + '”' : route.story,

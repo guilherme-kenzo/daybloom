@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
 })
-test('a full task lifecycle, boosts, reload and undo', async ({ page: p }) => {
+test('a full task lifecycle, garden care, reload and undo', async ({ page: p }) => {
   await click(p, 'New task')
   await p.getByLabel('Task title').fill('Paint the gate')
   await p.getByLabel('Notes', { exact: true }).fill('Use green')
@@ -19,9 +19,9 @@ test('a full task lifecycle, boosts, reload and undo', async ({ page: p }) => {
   await click(p, 'Paint the gate')
   await choose(p, 'Status', 'In progress')
   await click(p, 'Save changes')
-  await expect(p.locator('.multiplier')).toHaveText('1.25×')
+  await expect(p.locator('.garden-weather')).toHaveCount(0)
   await click(p, 'Complete Paint the gate')
-  await expect(p.locator('.multiplier')).toHaveText('1.75×')
+  await expect(p.locator('.garden-weather')).toHaveText('Soft rain')
   await expect(p.locator('.daily-progress')).toContainText('3 of 7 tasks')
   await p.reload()
   await click(p, 'Paint the gate')
@@ -129,16 +129,18 @@ test('a corrupt save stays intact until an explicit restore', async ({ page: p }
   expect(await p.evaluate(() => localStorage.getItem('daybloom.v1'))).toBe('broken')
 })
 
-test('a neglected field recovers on real progress and a shop item persists', async ({ page: p }) => {
+test('a long break keeps the farm running and a shop item persists', async ({ page: p }) => {
   await p.evaluate(() => {
     const d = JSON.parse(localStorage.getItem('daybloom.v1')!)
-    d.farm.last = d.farm.progressAt = Date.now() - 86400001
+    d.farm.last = d.farm.progressAt = Date.now() - 10 * 86400000
+    d.farm.coins = 300
     localStorage.setItem('daybloom.v1', JSON.stringify(d))
   })
   await p.reload()
-  await expect(p.locator('.activity')).toContainText('Gate needs repair')
+  await expect(p.locator('.activity')).not.toContainText('Gate needs repair')
+  await expect(p.locator('.level')).toContainText('Lv. 1')
   await click(p, 'Complete Pick up groceries')
-  await expect(p.locator('.wear')).toHaveCount(0)
+  await expect(p.locator('.garden-weather')).toBeVisible()
   await click(p, 'Farm journal')
   await p.locator('.shop-row').first().getByRole('button').click()
   await click(p, 'Close')

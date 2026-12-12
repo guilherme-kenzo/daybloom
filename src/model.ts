@@ -86,7 +86,6 @@ export function starter(now = Date.now()): Data {
     finishedAt: status === 'done' ? today : undefined,
   })
   const farm = newFarm(now)
-  farm.xp = 55
   farm.coins = 80
   farm.crops = 4
   farm.world.bag[5] = 4

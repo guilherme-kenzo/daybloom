@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, newFarm, condition, HOUR, pace } from '../src/farm'
+import { advance, newFarm, condition, HOUR } from '../src/farm'
 import { apply, clearSamples, day, forDay, fresh, starter } from '../src/model'
 import { preparePlan } from '../src/agent'
 import { decode } from '../src/storage'
@@ -15,7 +15,7 @@ test('the local calendar rolls over independently of UTC and retains overdue wor
   assert.equal(forDay(d.tasks, '2026-12-12', '2026-12-12').length, 5)
   assert.equal(forDay(d.tasks, '2026-12-13', '2026-12-12').length, 1)
 })
-test('tasks reward the first start and finish only, even if reopened', () => {
+test('only a first finish encourages the garden, with no direct payouts', () => {
   let d = starter(now)
   const task = fresh(today)
   task.title = 'Pick lavender'
@@ -24,9 +24,10 @@ test('tasks reward the first start and finish only, even if reopened', () => {
   for (const status of ['todo', 'doing', 'done', 'todo', 'doing', 'done'] as const) {
     d = apply(d, [{ type: 'save', task: { ...task, status } }], now)
   }
-  assert.equal(d.farm.xp, xp + 30)
-  assert.equal(d.farm.coins, coins + 15)
-  assert.equal(pace(d.farm), 1.75)
+  assert.equal(d.farm.xp, xp)
+  assert.equal(d.farm.coins, coins)
+  assert.equal(d.farm.world.stats.tasks, 1)
+  assert.equal(d.farm.gardenUntil, now + 20 * 60000)
   assert.equal(d.tasks.at(-1)?.finishedAt, today)
   const clean = clearSamples(d)
   assert.equal(clean.tasks.length, 1)
@@ -34,35 +35,32 @@ test('tasks reward the first start and finish only, even if reopened', () => {
   assert.deepEqual(clean.goals, {})
   assert.equal(apply(clean, [{ type: 'delete', id: task.id }], now).tasks.length, 0)
 })
-test('offline progression and live progression agree across wear thresholds', () => {
+test('a long absence rests the farm, and clearing weeds never holds a trip hostage', () => {
   const start = newFarm(now)
-  start.boost = 1.25
-  const end = now + 26 * HOUR
+  const end = now + 10 * 24 * HOUR
   const offline = advance(start, end)
-  let live = start
-  for (let t = now; t < end; t += 61511) live = advance(live, t)
-  assert.deepEqual(offline, advance(live, end))
-  assert.deepEqual(condition(offline), { weeds: 10, broken: true })
-  assert.equal(pace(offline), 0)
-  assert.ok(offline.friendship > 0)
+  const capped = advance(start, now + 1.5 * HOUR)
+  assert.deepEqual(offline.world, capped.world)
+  assert.deepEqual(condition(offline), { weeds: 5, broken: true })
   assert.equal(start.log.length, 1)
-  assert.equal(offline.log.length, 80)
+  const later = advance(offline, end + HOUR * 1.5)
+  assert.ok(later.turn > offline.turn)
+  assert.equal(condition(later).broken, false)
   const d = { ...starter(now), farm: offline }
   const fixed = apply(d, [{ type: 'save', task: { ...d.tasks[1], status: 'doing' } }], end)
-  assert.equal(pace(fixed.farm), 1.25)
+  assert.equal(fixed.farm.gardenUntil, 0)
   assert.equal(condition(fixed.farm).weeds, 0)
 })
-test('auto harvest and sales use farm upgrades, pause protects the farm', () => {
+test('companions affect actual harvests and sales, while pause protects the farm', () => {
   const farm = newFarm(now)
-  const first = advance(farm, now + 5000)
+  const first = advance(farm, now + 150000)
   assert.equal(first.crops, 2)
-  const end = now + 8 * 60 * 1000
+  const end = now + HOUR
   const day = advance(farm, end)
   assert.ok(day.world.stats.sale > 0)
-  assert.ok(day.friendship >= 4)
   farm.upgrades = ['bees', 'hen']
   const next = advance(farm, end)
-  assert.equal(advance(farm, now + 5000).crops, 4)
+  assert.equal(advance(farm, now + 150000).crops, 4)
   assert.ok(next.coins > day.coins)
   const paused = advance({ ...farm, paused: true }, now + 72 * HOUR)
   assert.equal(paused.coins, farm.coins)

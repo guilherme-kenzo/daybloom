@@ -58,12 +58,12 @@ test('older saves keep planner data, stock, XP and mine progress without waiting
   w.bag[31] = 1
   const restored = decode(JSON.stringify(data))
   assert.equal(restored.farm.world.bag[31], 1)
-  const next = advance(restored.farm, 5 * 60 * 1000)
+  const next = advance(restored.farm, 90 * 60 * 1000)
   assert.ok(next.turn > 20)
   assert.ok(next.world.day > 1)
   assert.equal(next.world.stats.chest2, 1)
 })
-test('task rewards accelerate the current path without losing the route or paying out twice', () => {
+test('finishing a task preserves motion, resources, energy and the current route', () => {
   const data = starter(100)
   const f = data.farm
   f.world.energy = 25
@@ -73,9 +73,9 @@ test('task rewards accelerate the current path without losing the route or payin
     [{ type: 'save', task: { ...data.tasks[1], status: 'done' } }],
     200,
   )
-  assert.equal(farm.world.energy, 55)
+  assert.equal(farm.world.energy, 25)
   assert.equal(half.world.energy, 25)
-  assert.equal(farm.world.seeds[0], 13)
+  assert.deepEqual(farm.world.seeds, half.world.seeds)
   assert.equal(half.world.seeds[0], 10)
   const a = new View(half),
     b = new View(farm)
@@ -83,7 +83,9 @@ test('task rewards accelerate the current path without losing the route or payin
   b.sample(200, 'auto', true)
   assert.equal(a.px, b.px)
   assert.equal(advance(half, 3500).turn, 0)
-  assert.equal(advance(farm, 3500).turn, 1)
+  assert.equal(advance(farm, 3500).turn, 0)
+  assert.deepEqual(a.job.route, b.job.route)
+  assert.equal(a.job.duration, b.job.duration)
   assert.deepEqual(decode(JSON.stringify({ ...data, farm })).farm, farm)
 })
 test('the whole story, automation, seasons and all seven delivery episodes run with no clicks', () => {
@@ -94,7 +96,7 @@ test('the whole story, automation, seasons and all seven delivery episodes run w
   const seen = new Set<number>(),
     rooms = new Set<number>(),
     seasons = new Set<number>()
-  for (let i = 0; i < 49 * 42; i++) {
+  for (let i = 0; i < 170 * 42; i++) {
     const job = r.plan()
     assert.notEqual(job.label, 'Finding a path home')
     if (job.label.startsWith('Harvesting')) harvested.add(job.tile.join(','))
@@ -162,7 +164,7 @@ test('a pause midway through a trip freezes both location and wear until resumed
   assert.equal(start.px, later.px)
   assert.equal(f.turn, 0)
   assert.equal(f.last - f.progressAt, 100)
-  assert.equal(advance({ ...f, paused: false }, f.last + 5000).turn, 1)
+  assert.equal(advance({ ...f, paused: false }, f.last + start.job.duration).turn, 1)
 })
 
 test('past farm totals cannot substitute for hearing the story or performing a repair', () => {
@@ -181,7 +183,7 @@ test('past farm totals cannot substitute for hearing the story or performing a r
     lamp: 3,
   })
   const ends: string[] = []
-  for (let i = 0; i < 850 && w.chapter < 8; i++) {
+  for (let i = 0; i < 2000 && w.chapter < 8; i++) {
     const j = r.plan()
     const before = w.chapter
     r.complete(j)
@@ -205,7 +207,7 @@ test('past farm totals cannot substitute for hearing the story or performing a r
 test('an existing Lantern Night save starts the new mail route, keeping prior income and shipments', () => {
   const data = starter(0),
     r = new Routine(data.farm)
-  while (data.farm.world.chapter < 8 && data.farm.turn < 850) r.complete(r.plan())
+  while (data.farm.world.chapter < 8 && data.farm.turn < 2000) r.complete(r.plan())
   const w = data.farm.world
   delete w.stats.postEdition
   delete w.stats.signal
@@ -214,7 +216,8 @@ test('an existing Lantern Night save starts the new mail route, keeping prior in
   assert.deepEqual(copy.farm.world.bag, w.bag)
   assert.equal(copy.farm.coins, data.farm.coins)
   assert.equal(copy.farm.world.stats.signal, 1)
-  const later = advance(copy.farm, HOUR)
+  let later = copy.farm
+  for (let i = 0; i < 32; i++) later = advance(later, later.last + HOUR)
   assert.ok(later.world.stats.letters >= 7)
   assert.equal(later.world.stats.shipments, 33 + later.world.stats.letters)
 })
@@ -223,7 +226,7 @@ test('a saved crossing resumes afloat and the recipient gets the parcel only aft
   const f = newFarm(0),
     r = new Routine(f),
     w = f.world
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i < 2200; i++) {
     const job = r.plan()
     if (job.boat && w.stats.parcel) {
       f.elapsed = job.walk / 2
@@ -242,7 +245,7 @@ test('a saved crossing resumes afloat and the recipient gets the parcel only aft
       assert.equal(restored.coins, paid)
       route.complete(route.plan())
       assert.equal(route.w.stats.letters, 1)
-      assert.equal(restored.coins, paid + 600)
+      assert.equal(restored.coins, Math.min(1500, paid + 600))
       assert.equal(route.w.stats.parcel, 0)
       assert.equal(route.w.stats.returnDock, 1)
       return

@@ -196,7 +196,7 @@ export function newWorld(): World {
     given: four(),
     requests: four(),
     chapter: 0,
-    stats: { shift: 0, postEdition: 1 },
+    stats: { shift: 0, postEdition: 1, lastClassicLetter: 0, legacyLevels: 0 },
     perks: [],
     mine: 0,
     best: 0,
@@ -408,7 +408,13 @@ export const upgradesList: { name: string; effect: string; cost: Cost; gold: num
     gold: 300,
   },
 ]
-export function award(f: Farm, w: World, skill: number, points: number) {
-  w.skills[skill] += points
-  f.xp += points
+// A whole day of practice counts once per craft. The number of times
+// Pip swings a tool or repeats a delivery never sets the leveling rate.
+export function practice(f: Farm, skill: number) {
+  const w = f.world,
+    key = 'practice' + skill
+  if (w.stats[key] === w.day) return
+  w.stats[key] = w.day
+  w.skills[skill]++
+  f.xp++
 }

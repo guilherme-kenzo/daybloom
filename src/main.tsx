@@ -39,7 +39,7 @@ import {
   type Status,
   type Change,
 } from './model'
-import { advance, note, pace, upgrades } from './farm'
+import { advance, note, upgrades } from './farm'
 import { importData, load, persist } from './storage'
 import { FarmView, Journal, Pixel } from './FarmView'
 import { Goal, TaskList } from './Tasks'
@@ -72,7 +72,7 @@ function App({ initial }: { initial: Data }) {
   const [priority, pickPriority] = useState(-1)
   const [filterProject, pickProject] = useState('*')
   const [hideDone, pickDone] = useState(false)
-  const [bonus, setBonus] = useState('')
+  const [bloom, celebrate] = useState(0)
   const [toast, notify] = useState<{ message: string; undo?: () => void } | null>(null)
   const [failure, error] = useState('')
   const scroller = useRef<HTMLElement>(null)
@@ -130,22 +130,31 @@ function App({ initial }: { initial: Data }) {
     resetFilters()
     scroller.current?.scrollTo(0, 0)
   }
-  function change(actions: Change[], extra?: string) {
-    const next = apply(data, actions)
-    const xp = next.farm.xp - data.farm.xp
-    const coins = next.farm.coins - data.farm.coins
-    if (xp > 0) setBonus('+' + xp + ' XP' + (coins ? '   +' + coins + ' coins' : ''))
+  function commitTasks(next: Data, message: string) {
+    // Both drag-and-drop and reviewed agent edits use the same cue. A
+    // routine XP gain while the task is open is unrelated to the task.
+    const count = (next.farm.world.stats.tasks || 0) - (farm.world.stats.tasks || 0)
+    if (count > 0) {
+      celebrate(next.farm.world.stats.tasks)
+      message = count === 1 ? 'Task complete' : count + ' tasks complete'
+      if (hidden)
+        message += farm.paused ? ' · Garden ready on resume' : ' · A little help for the garden'
+    }
     set(next)
+    notify({
+      message,
+      undo: () => {
+        set({ ...data, farm: advance(data.farm, Date.now()) })
+        celebrate(0)
+      },
+    })
+  }
+  function change(actions: Change[], extra?: string) {
     const deleted = actions.some((a) => a.type === 'delete')
-    if (extra || deleted || xp > 0 || actions.length > 1) {
-      notify({
-        message: extra || (deleted ? 'Task deleted' : xp ? 'Farm boosted' : 'Tasks updated'),
-        undo: () => {
-          set(data)
-          setBonus('')
-        },
-      })
-    } else notify(null)
+    commitTasks(
+      apply(data, actions),
+      extra || (deleted ? 'Task deleted' : actions.length > 1 ? 'Tasks updated' : 'Task updated'),
+    )
   }
   function save(task: Task) {
     let message = ''
@@ -171,16 +180,7 @@ function App({ initial }: { initial: Data }) {
     next.tasks = next.tasks.filter((t) => t.id !== id)
     const index = next.tasks.findIndex((t) => t.id === before)
     next.tasks.splice(index < 0 ? next.tasks.length : index, 0, item)
-    const diff = next.farm.xp - farm.xp
-    if (diff) setBonus('+' + diff + ' XP' + (diff === 25 ? '   +15 coins' : ''))
-    set(next)
-    notify({
-      message: 'Task moved',
-      undo: () => {
-        set(data)
-        setBonus('')
-      },
-    })
+    commitTasks(next, 'Task moved')
   }
   function buy(id: string) {
     const item = upgrades.find((u) => u.id === id)!
@@ -196,14 +196,21 @@ function App({ initial }: { initial: Data }) {
   }
   useEffect(() => {
     // Schedule the next actual outcome, even when the header is hidden.
-    const speed = pace(farm)
-    const due = speed ? (new Routine(farm).plan().duration - farm.elapsed) / speed : 30000
-    const tick = () => set((prev) => ({ ...prev, farm: advance(prev.farm, Date.now()) }))
-    const timeout = setTimeout(tick, Math.max(16, Math.min(30000, due + 1) - (Date.now() - farm.last)))
+    const due = farm.paused ? Infinity : new Routine(farm).plan().duration - farm.elapsed
+    const expires = farm.gardenUntil && !farm.paused ? farm.gardenUntil - farm.last : Infinity
+    const tick = () => {
+      if (!document.hidden) set((prev) => ({ ...prev, farm: advance(prev.farm, Date.now()) }))
+    }
+    const timeout = setTimeout(
+      tick,
+      Math.max(16, Math.min(30000, due + 1, expires) - (Date.now() - farm.last)),
+    )
     window.addEventListener('focus', tick)
+    document.addEventListener('visibilitychange', tick)
     return () => {
       clearTimeout(timeout)
       window.removeEventListener('focus', tick)
+      document.removeEventListener('visibilitychange', tick)
     }
   }, [farm])
   useEffect(() => {
@@ -230,10 +237,10 @@ function App({ initial }: { initial: Data }) {
     return () => clearTimeout(timer)
   }, [toast])
   useEffect(() => {
-    if (!bonus) return
-    const timer = setTimeout(() => setBonus(''), 2300)
+    if (!bloom) return
+    const timer = setTimeout(() => celebrate(0), 3300)
     return () => clearTimeout(timer)
-  }, [bonus])
+  }, [bloom])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (panel) return
@@ -355,7 +362,7 @@ function App({ initial }: { initial: Data }) {
             pause={() => patch({ farm: { ...advance(farm, Date.now()), paused: !farm.paused } })}
             journal={() => open('journal')}
             atlas={() => open('map')}
-            bonus={bonus}
+            bloom={bloom}
           />
         )}
         {hidden && (
@@ -488,6 +495,7 @@ function App({ initial }: { initial: Data }) {
               data={data}
               patch={patch}
               restore={(d) => {
+                celebrate(0)
                 set({ ...d, farm: advance(d.farm, Date.now()) })
                 go('today')
                 close()
