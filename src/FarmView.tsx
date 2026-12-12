@@ -422,9 +422,8 @@ export function Journal({
             <div>
               <strong>{spell ? spells[spell].name : 'A little help for the garden'}</strong>
               <p>
-                {spell && spells[spell].detail + ' '}The first time you finish a task, the garden gets 20
-                minutes of gentle care. Another finish refreshes the same spell. Pip takes care of the
-                farm while you rest.
+                {spell && spells[spell].detail + ' '}Finishing a new task helps the garden for 20
+                minutes. Another one renews that time. Pip looks after the farm while you rest.
               </p>
             </div>
           </div>
@@ -436,8 +435,8 @@ export function Journal({
             <>
               <h3>Village garden</h3>
               <p className="explain">
-                Pip keeps 1,500 coins for supplies and companions. Extra earnings help the neighbors
-                plant flowers along the farm path.
+                Once Pip has 1,500 coins for supplies and companions, extra earnings go toward planting
+                seasonal flowers along the farm path.
               </p>
               <div className="story-line">
                 <span>
@@ -446,7 +445,12 @@ export function Journal({
                     : 'First flower bed'}
                 </span>
                 <strong>
-                  {(w.stats.gardenFund || 0).toLocaleString()} / {GARDEN_COST.toLocaleString()} coins
+                  {w.stats.gardenFund >= GARDEN_COST
+                    ? 'Ready to plant'
+                    : (w.stats.gardenFund || 0).toLocaleString() +
+                      ' / ' +
+                      GARDEN_COST.toLocaleString() +
+                      ' coins'}
                 </strong>
               </div>
             </>

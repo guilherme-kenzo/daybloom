@@ -84,7 +84,7 @@ export function decode(raw: string): Data {
     world.stats.lastClassicLetter = (world.stats.letters || 0) + Number(!!world.stats.parcel)
   }
   const restored = { ...farm, world }
-  if (world.stats.legacyLevels === undefined) {
+  if (!farm.world || world.stats.legacyLevels === undefined) {
     world.stats.legacyLevels = Math.floor(farm.xp / 100)
     // Preserve the exact walking or sailing position from the faster clock.
     if (farm.elapsed) {

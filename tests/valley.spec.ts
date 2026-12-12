@@ -140,3 +140,36 @@ test('the live map follows a crossing and the letter album keeps the story after
   await click(p, 'Resume farm')
   await expect(p.locator('.activity')).toContainText('Sailing')
 })
+
+test('a board completion renews the same weather, and a reload cannot restart it', async ({
+  page: p,
+}) => {
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await click(p, 'Board')
+  await p
+    .locator('[data-status=todo] .task')
+    .first()
+    .dragTo(p.locator('[data-status=done] .group-header'))
+  await expect(p.locator('.garden-weather')).toBeVisible()
+  await expect(p.locator('.reward')).toHaveCSS('animation-name', 'none')
+  const before = await save(p)
+  expect(before.world.stats.tasks).toBe(1)
+  expect(before.gardenUntil - before.last).toBe(20 * 60000)
+  await p.reload()
+  await expect(p.locator('.garden-weather')).toBeVisible()
+  await expect(p.locator('.reward')).toHaveCount(0)
+  expect((await save(p)).gardenUntil).toBe(before.gardenUntil)
+  await p.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('daybloom.v1')!)
+    for (const key of ['last', 'progressAt', 'gardenUntil', 'gardenNext']) d.farm[key] -= 21 * 60000
+    localStorage.setItem('daybloom.v1', JSON.stringify(d))
+  })
+  await p.reload()
+  await expect(p.locator('.garden-weather')).toHaveCount(0)
+  await expect.poll(async () => (await save(p)).gardenUntil).toBe(0)
+  const after = await save(p)
+  expect(after.world.stats.gardenHelps).toBeGreaterThan(0)
+  expect(after.world.stats.gardenHelps).toBeLessThanOrEqual(4)
+  await click(p, 'Farm journal')
+  await expect(p.locator('.garden-note')).toContainText('20 minutes')
+})

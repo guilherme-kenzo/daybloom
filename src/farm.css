@@ -660,3 +660,9 @@ dialog.journal:has(.atlas) {
     sans-serif;
   margin: 7px 0 0;
 }
+@container (min-width:701px) and (max-width:1040px) {
+  .farm:has(.garden-weather) .valley-line {
+    left: 52%;
+    max-width: calc(100% - 510px);
+  }
+}

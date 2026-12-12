@@ -1,9 +1,15 @@
 import type { Farm } from '../farm'
-import { count, crops, ready, seasonsOf, weather, type World } from './state'
+import { count, crops, gain, ready, seasonsOf, weather, type World } from './state'
 
 const MINUTE = 60_000
 export const SPELL = 20 * MINUTE
-export const GARDEN_COST = 4000
+export const GARDEN_COST = 12000
+export const roadside: [number, number][] = [
+  [16, 17],
+  [20, 17],
+  [16, 22],
+  [20, 22],
+]
 
 // A local change of weather. It cannot change a fishing spot, a journey
 // already underway, or the valley's forecast for the rest of the day.
@@ -37,7 +43,7 @@ export const spells = {
   bloom: {
     name: 'Full baskets',
     line: 'A good breeze for the harvest',
-    detail: 'Pip can gather an extra fruit at harvest.',
+    detail: 'Pip may find a little extra under the leaves at harvest.',
   },
 }
 export function gardenWeather(f: Farm) {
@@ -61,8 +67,7 @@ export function tend(f: Farm, harvested?: number) {
   let line: string
   if (event.kind === 'bloom') {
     if (harvested === undefined) return ''
-    w.bag[harvested + 5]++
-    count(w, 'item' + (harvested + 5))
+    gain(w, harvested + 5)
     line = 'Pip found one more ' + crops[harvested].name.toLowerCase() + ' under the leaves.'
   } else {
     const p = event.plant
@@ -88,7 +93,7 @@ export const borders = [
   ['Holly', 'Snowdrops', 'Winter heather'],
 ]
 export function borderName(id: number) {
-  return borders[Math.floor(id / 3)][id % 3]
+  return borders[Math.floor(id / 3)]?.[id % 3] ?? 'Flowers'
 }
 // A mature farm keeps a float for tools, supplies and all three companions.
 // Only new income above it goes to the village. Existing savings stay intact.
@@ -96,15 +101,6 @@ export function shareSurplus(f: Farm, previous: number) {
   const surplus = f.coins - Math.max(previous, 1500)
   if (surplus <= 0) return ''
   f.coins -= surplus
-  const w = f.world,
-    s = w.stats
-  count(w, 'gardenFund', surplus)
-  const line = ' ' + surplus + ' coins went to the village garden.'
-  if (s.gardenFund < GARDEN_COST) return line
-  count(w, 'borders', Math.floor(s.gardenFund / GARDEN_COST))
-  s.gardenFund %= GARDEN_COST
-  const patch = (s.borders - 1) % 4
-  const flower = seasonsOf(w.day) * 3 + ((Math.floor((s.borders - 1) / 4) + patch) % 3)
-  s['border' + patch] = flower
-  return line + ' ' + borderName(flower) + ' now line the farm path.'
+  count(f.world, 'gardenFund', surplus)
+  return ' ' + surplus + ' coins went to the village garden.'
 }

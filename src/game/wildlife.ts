@@ -93,5 +93,5 @@ export function sighting(day: number, distant: boolean) {
   return { index, place, tile, name, crown, breast, note }
 }
 export const betweenTrips = (w: World) =>
-  w.stats.nextTrip > w.day && !w.stats.parcel && !w.stats.returnDock
+  w.stats.nextTrip > w.day && w.stats.sailed !== w.day && !w.stats.parcel && !w.stats.returnDock
 export const farmYear = (day: number) => 1 + Math.floor((day - 1) / 28)

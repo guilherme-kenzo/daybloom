@@ -3,6 +3,7 @@ import { box, oval, paintGround, T } from './terrain'
 import { animals, ground, hash, docks, type Thing, type XY, type Kind } from './map'
 import { point, ready, crops, icons, seasonsOf, weather } from './state'
 import { deliveryFor } from './story'
+import { roadside } from './garden'
 import type { View } from './view'
 
 type Draw = [number, () => void]
@@ -417,12 +418,7 @@ export class Painter {
         '#f7fafc',
         '#e99ace',
       ]
-      for (const [i, [x, y]] of [
-        [16, 17],
-        [20, 17],
-        [16, 22],
-        [20, 22],
-      ].entries()) {
+      for (const [i, [x, y]] of roadside.entries()) {
         const species = w.stats['border' + i]
         if (species === undefined || !inside(x, y)) continue
         const petal = colors[species] ?? '#fff0c1'
@@ -586,8 +582,8 @@ export class Painter {
         y + 1.2,
         () => {
           const flit = Math.max(0, Math.sin(now / 2100)) ** 5
-          const dir = g.px > x ? 1 : -1
-          const a = pos(x) + dir * (Math.round(Math.sin(now / 2400) * 6) + 6)
+          const dir = (g.job.route.at(-1)?.[0] ?? g.f.world.x) > x ? 1 : -1
+          const a = pos(x) - dir * (Math.round(Math.sin(now / 2400) * 6) + 29)
           const b = pos(y) - 15 - Math.round(flit * 32 + 2 * Math.sin(now / 450))
           oval(c, a, pos(y) + 3, 11, 4, '#29254456')
           c.save()
@@ -692,7 +688,7 @@ export class Painter {
       const tint = Math.min(0.92, Math.max(0, (g.light - 1020) / 170))
       c.save()
       c.globalCompositeOperation = 'multiply'
-      if (rain) box(c, x0 * T - 2, y0 * T - 2, W * T + 5, H * T + 5, shower ? '#b8d6ff32' : '#8aa6dd80')
+      if (rain) box(c, x0 * T - 2, y0 * T - 2, W * T + 5, H * T + 5, shower ? '#b8d6ff5a' : '#8aa6dd80')
       if (g.light > 970 && g.light < 1200)
         box(
           c,
@@ -756,11 +752,11 @@ export class Painter {
         const b =
           y0 * T + ((hash(i, 3) * H * T + now * (rain ? (snow ? 0.033 : 0.37) : 0.009)) % (H * T))
         if (rain && !snow) {
-          c.strokeStyle = '#bedaff8f'
+          c.strokeStyle = shower ? '#def5ffd1' : '#bedaff8f'
           c.lineWidth = 1
           c.beginPath()
           c.moveTo(a, b)
-          c.lineTo(a - 3, b + 9)
+          c.lineTo(a - 3, b + (shower ? 12 : 9))
           c.stroke()
         } else {
           if (night) this.glow(a, b, 6)

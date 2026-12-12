@@ -1,6 +1,6 @@
 import { chapters, chapterReady, deliveryFor, correspondents, fragments, floorScenes } from './story'
 import type { Farm } from '../farm'
-import { shareSurplus, tend } from './garden'
+import { borderName, GARDEN_COST, roadside, shareSurplus, tend } from './garden'
 import { betweenTrips, sighting } from './wildlife'
 import {
   Grid,
@@ -44,6 +44,7 @@ export interface Job {
   label: string
   boat?: boolean
   bird?: ReturnType<typeof sighting>
+  harvest?: number
   line?: string
   tile: XY
   route: XY[]
@@ -264,7 +265,7 @@ export class Routine {
     if (harvest) {
       const [id, p] = harvest,
         crop = p.crop
-      return this.job(
+      const basket = this.job(
         point(id),
         'Harvesting ' + fields[crop],
         5 + crop,
@@ -282,6 +283,8 @@ export class Routine {
         },
         1,
       )
+      basket.harvest = crop
+      return basket
     }
     if (!beds.length) {
       return this.job(
@@ -1080,9 +1083,9 @@ export class Routine {
     const bird = sighting(w.day, w.chapter === 8)
     const job = this.scene(
       bird.tile,
-      'Sketching a ' + bird.name.toLowerCase(),
+      'Sketching ' + (/^[aeiou]/i.test(bird.name) ? 'an ' : 'a ') + bird.name.toLowerCase(),
       19,
-      bird.name + ' · “' + bird.note + '”',
+      'Pip’s sketchbook · “' + bird.note + '”',
       () => {
         s.sketch = w.day
         s['bird' + bird.index] = w.day
@@ -1113,6 +1116,25 @@ export class Routine {
       if (tin) return tin
     }
     if (w.collected !== w.day) {
+      if (s.gardenFund >= GARDEN_COST) {
+        const beds = s.borders || 0,
+          patch = beds % roadside.length
+        const flower = seasonsOf(w.day) * 3 + ((Math.floor(beds / roadside.length) + patch) % 3)
+        return this.job(
+          roadside[patch],
+          'Planting ' + borderName(flower).toLowerCase(),
+          24,
+          () => {
+            s.gardenFund -= GARDEN_COST
+            count(w, 'borders')
+            s['border' + patch] = flower
+            const line = borderName(flower) + ' now line the farm path.'
+            record(w, line)
+            return line
+          },
+          1,
+        )
+      }
       const install = this.install()
       if (install) return install
       if (shift(w) < (weather(w.day) === 'Rain' ? 14 : 17)) {
@@ -1208,7 +1230,7 @@ export class Routine {
     }
     w.energy -= job.tool >= 4 ? 3 : 1
     const savings = this.f.coins
-    const picked = job.tool === 1 && job.icon >= 5 && job.icon <= 9 ? job.icon - 5 : undefined
+    const picked = job.harvest
     let result = job.finish()
     result += tend(this.f, picked)
     if (day !== w.day) {

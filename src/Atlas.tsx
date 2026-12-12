@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Compass } from 'lucide-react'
 import type { Farm } from './farm'
 import { View } from './game/view'
@@ -91,10 +91,13 @@ export function Atlas({ farm }: { farm: Farm }) {
     drawValley(map.current!)
   }, [])
   const { world: w } = farm
-  const route = w.room ? [] : [[w.x, w.y], ...view.job.route]
+  const [segment, show] = useState(0)
+  const leg = view.legs[segment] ?? view.legs[0]
+  const route = w.room ? [] : [leg.from, ...leg.route]
   useEffect(() => {
     const tick = () => {
       view.sample(Date.now(), 'auto', false)
+      show(view.legs.indexOf(view.leg))
       const at: XY = view.w.room === 6 ? [13, 15] : view.w.room ? [44, 6] : [view.px, view.py]
       Object.assign(pin.current!.style, coords(at))
       where.current!.textContent = region(view.w)
@@ -161,7 +164,7 @@ export function Atlas({ farm }: { farm: Farm }) {
       <div className="map-caption">
         <i />
         Pip · <strong ref={where} />
-        <span>{farm.paused ? 'Farm paused' : view.job.label}</span>
+        <span>{farm.paused ? 'Farm paused' : leg.label}</span>
       </div>
       <p className="explain">{currentStory(w).story}</p>
     </div>
