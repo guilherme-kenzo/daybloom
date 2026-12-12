@@ -40,7 +40,8 @@ import {
   type Change,
 } from './model'
 import { advance, note, upgrades } from './farm'
-import { importData, load, persist } from './storage'
+import { desktop, importData, load } from './storage'
+import { useSync } from './useSync'
 import { FarmView, Journal, Pixel } from './FarmView'
 import { Goal, TaskList } from './Tasks'
 import { Radio } from './Radio'
@@ -62,7 +63,7 @@ const hints: Record<string, string> = {
   map: 'Farm journal',
   goal: 'Daily goal',
 }
-function App({ initial }: { initial: Data }) {
+function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
   const [data, set] = useState(() => ({ ...initial, farm: advance(initial.farm, Date.now()) }))
   const [view, setView] = useState('today')
   const [panel, open] = useState<Panel>(null)
@@ -74,7 +75,17 @@ function App({ initial }: { initial: Data }) {
   const [hideDone, pickDone] = useState(false)
   const [bloom, celebrate] = useState(0)
   const [toast, notify] = useState<{ message: string; undo?: () => void } | null>(null)
-  const [failure, error] = useState('')
+  const editing =
+    (typeof panel === 'object' && panel !== null) ||
+    panel === 'goal' ||
+    panel === 'assistant' ||
+    !!toast?.undo
+  const sync = useSync(data, checkpoint, editing, (next) => {
+    set(next)
+    if (!nav.some((n) => n.id === view) && !next.projects.some((p) => p.id === view)) go('all')
+    if (filterProject && filterProject !== '*' && !next.projects.some((p) => p.id === filterProject))
+      pickProject('*')
+  })
   const scroller = useRef<HTMLElement>(null)
   const today = day(new Date(data.farm.last))
   const { tasks, projects, board, farm } = data
@@ -214,24 +225,6 @@ function App({ initial }: { initial: Data }) {
     }
   }, [farm])
   useEffect(() => {
-    void persist(data)
-      .then(() => error(''))
-      .catch((e) => error('Save failed. ' + String(e)))
-  }, [
-    tasks,
-    projects,
-    data.goals,
-    board,
-    data.scene,
-    data.motion,
-    data.station,
-    data.volume,
-    farm.paused,
-    farm.turn,
-    farm.upgrades,
-    farm.world,
-  ])
-  useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => notify(null), 4500)
     return () => clearTimeout(timer)
@@ -351,6 +344,12 @@ function App({ initial }: { initial: Data }) {
           <button className="nav-item" title="Settings" onClick={() => open('settings')}>
             <SettingsIcon />
             <span>Settings</span>
+            {sync.connection && (
+              <i
+                className={'sync-dot' + (sync.error ? ' offline' : '')}
+                title={sync.error || 'Sync connected'}
+              />
+            )}
           </button>
         </div>
       </aside>
@@ -494,7 +493,9 @@ function App({ initial }: { initial: Data }) {
             <Settings
               data={data}
               patch={patch}
+              sync={sync}
               restore={(d) => {
+                sync.reset()
                 celebrate(0)
                 set({ ...d, farm: advance(d.farm, Date.now()) })
                 go('today')
@@ -581,7 +582,7 @@ function App({ initial }: { initial: Data }) {
           </button>
         </div>
       )}
-      {failure && <div className="error save-error">{failure}</div>}
+      {sync.failure && <div className="error save-error">{sync.failure}</div>}
     </div>
   )
 }
@@ -610,7 +611,17 @@ function Recovery({ error }: { error: string }) {
             <button className="subtle" onClick={() => choose(null)}>
               Cancel
             </button>
-            <button className="primary" onClick={() => setRestored(candidate)}>
+            <button
+              className="primary"
+              onClick={async () => {
+                try {
+                  if (desktop) await invoke('sync_disconnect')
+                  setRestored(candidate)
+                } catch (e) {
+                  setInfo(String(e))
+                }
+              }}
+            >
               Restore backup
             </button>
           </div>
@@ -630,5 +641,5 @@ function Recovery({ error }: { error: string }) {
 }
 const root = createRoot(document.getElementById('root')!)
 load()
-  .then((initial) => root.render(<App initial={initial} />))
+  .then(({ data, checkpoint }) => root.render(<App initial={data} checkpoint={checkpoint} />))
   .catch((e) => root.render(<Recovery error={String(e)} />))

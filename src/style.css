@@ -1422,3 +1422,57 @@ dialog.assistant {
 .quick button.danger:hover {
   background: #ff888818;
 }
+
+.sync-box {
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--dim);
+  padding: 14px;
+  margin: 20px 0 0;
+  font-size: 13px;
+  display: grid;
+  gap: 13px;
+}
+.sync-box .setting-row,
+.sync-box .error {
+  margin: 0;
+}
+.sync-box .setting-row > svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.sync-box .setting-row span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-weight: 600;
+}
+.sync-box small {
+  font-size: 12px;
+  line-height: 1.55;
+  font-weight: 400;
+  color: #bbb6ca;
+}
+.sync-box label {
+  display: grid;
+  gap: 6px;
+}
+.sync-recovery {
+  display: flex;
+  width: fit-content;
+  gap: 7px;
+  color: var(--accent);
+  align-items: center;
+  font-size: 12px;
+  padding: 4px 0;
+}
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #83d8b3;
+  margin-left: auto;
+}
+.sync-dot.offline {
+  background: #ffb787;
+}

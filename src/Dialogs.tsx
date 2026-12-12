@@ -21,7 +21,9 @@ import {
   type Project,
   type Task,
 } from './model'
-import { exportData, importData } from './storage'
+import { desktop, exportData, importData } from './storage'
+import { SyncSettings } from './SyncSettings'
+import type { SyncStatus } from './useSync'
 import { Picker, statusOptions, priorityOptions, projectOptions } from './Picker'
 import { ProjectBadge } from './Tasks'
 import { Pixel } from './FarmView'
@@ -475,7 +477,9 @@ export function Settings({
   data,
   patch,
   restore,
+  sync,
 }: {
+  sync: SyncStatus
   data: Data
   patch: (d: Partial<Data>) => void
   restore: (d: Data) => void
@@ -521,6 +525,7 @@ export function Settings({
           onChange={(e) => patch({ motion: e.target.checked })}
         />
       </label>
+      {desktop && <SyncSettings sync={sync} />}
       <h3>Workspace</h3>
       <div className="row">
         <button className="subtle" onClick={backup}>
@@ -535,12 +540,22 @@ export function Settings({
       {message && <p className="hint">{message}</p>}
       {pending && (
         <>
+          {sync.connection && (
+            <p className="hint">
+              Disconnect sync before restoring a local backup. This protects the other machines from an
+              accidental replacement.
+            </p>
+          )}
           <p>Replace this workspace with {pending.tasks.length} tasks and the farm in your backup?</p>
           <div className="row">
             <button className="subtle" onClick={() => setPending(null)}>
               Cancel
             </button>
-            <button className="primary" onClick={() => restore(pending)}>
+            <button
+              className="primary"
+              disabled={!!sync.connection || sync.busy}
+              onClick={() => restore(pending)}
+            >
               Restore backup
             </button>
           </div>

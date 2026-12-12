@@ -11,7 +11,7 @@ export const clock = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
   .or(z.literal(''))
-const schema = z.object({
+export const schema = z.object({
   version: z.literal(1),
   scene: z.enum(['auto', 'day', 'sunset']),
   motion: z.boolean(),
@@ -97,17 +97,21 @@ export function decode(raw: string): Data {
   }
   return { ...workspace, farm: restored }
 }
-export async function load(): Promise<Data> {
+export async function load() {
   const raw = desktop ? await invoke<string | null>('load') : localStorage.getItem(key)
-  return raw === null ? starter() : decode(raw)
+  return {
+    data: raw === null ? starter() : decode(raw),
+    checkpoint: desktop && raw ? (JSON.parse(raw).sync as unknown) : undefined,
+  }
 }
 let queue = Promise.resolve()
-export function persist(data: Data) {
+export function persist(data: Data, sync?: unknown, backup?: Data, conflict = false) {
   queue = queue
     .catch(() => {})
     .then(async () => {
-      const raw = JSON.stringify(data)
-      if (desktop) await invoke('save', { data: raw })
+      const raw = JSON.stringify(desktop ? { ...data, sync } : data)
+      if (desktop)
+        await invoke('save', { data: raw, backup: backup ? JSON.stringify(backup) : null, conflict })
       else localStorage.setItem(key, raw)
     })
   return queue
