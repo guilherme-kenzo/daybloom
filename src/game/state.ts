@@ -249,7 +249,7 @@ export function newWorld(): World {
     pet: 0,
     autoTicks: 0,
     completedDay: 0,
-    history: ['You inherited Starling Farm and the key to a long-dark lantern.'],
+    history: ['Pip inherited Starling Farm and the key to a long-dark lantern.'],
     sound: true,
   }
 }
@@ -459,72 +459,77 @@ interface Chapter {
 export const chapters: Chapter[] = [
   {
     name: 'A fresh start',
-    story: 'The cottage is yours now. Bring the abandoned garden back to life.',
+    story:
+      'Pip inherited a cottage and a neglected garden. The first spring harvest will help the farm take root.',
     goals: [
-      ['harvest', 'Harvest ripe crops', 3],
-      ['plant', 'Plant seeds', 2],
-      ['water', 'Water plots', 2],
+      ['harvest', 'Ripe crops harvested', 3],
+      ['plant', 'Seeds planted', 2],
+      ['water', 'Plots watered', 2],
     ],
     gold: 60,
   },
   {
     name: 'Across the river',
-    story: 'Walk east across the bridge. The people of Bramblewick know why the old beacon went dark.',
+    story:
+      'Pip is taking the harvest east across the bridge. Someone in Bramblewick remembers why the old beacon went dark.',
     goals: [
-      ['met', 'Meet the villagers', 4],
-      ['sale', 'Sell goods at the market', 3],
+      ['met', 'Neighbors met', 4],
+      ['sale', 'Market sales', 3],
     ],
     gold: 85,
   },
   {
     name: 'The last ferry',
-    story: 'Ollie needs supplies for the night crossing. Fish from the river or lake and gather timber.',
+    story:
+      'Ollie needs timber for the ferry and a basket of fresh fish for the crew. Pip knows a good spot near the bridge.',
     goals: [
-      ['fish', 'Land a fish', 2],
-      ['item10', 'Gather timber', 8],
+      ['fish', 'Fish caught', 2],
+      ['item10', 'Timber gathered', 8],
     ],
     gold: 90,
   },
   {
     name: 'Five lost stars',
     story:
-      'Repair the mine entrance in the northeast with 6 timber and 4 stone. Recover one fragment from each chest.',
-    goals: [['item31', 'Recover star fragments', 5]],
+      'Finch spotted a golden chest in the mine. Pip is searching the five chambers for the lost pieces of the beacon.',
+    goals: [['item31', 'Star fragments found', 5]],
     gold: 180,
   },
   {
     name: 'New roots',
-    story: 'Prepare for the village supper. Care for the barn and make a meal at your kitchen.',
+    story: 'Pip promised Maple a basket of eggs and three homemade dishes for the village supper.',
     goals: [
-      ['feed', 'Feed your animals', 2],
-      ['cook', 'Cook recipes', 3],
-      ['item15', 'Gather eggs', 1],
+      ['feed', 'Barn meals', 2],
+      ['cook', 'Dishes cooked', 3],
+      ['item15', 'Eggs collected', 1],
     ],
     gold: 100,
   },
   {
     name: 'An open door',
-    story: 'The villagers are ready to help. Share gifts and bring them their requests.',
+    story:
+      'The villagers are pitching in. Pip is making deliveries and leaving small gifts on their doorsteps.',
     goals: [
-      ['order', 'Deliver requests', 3],
-      ['gift', 'Give gifts', 4],
+      ['order', 'Orders delivered', 3],
+      ['gift', 'Gifts given', 4],
     ],
     gold: 120,
   },
   {
     name: 'Light the way',
     story:
-      'Craft garden lamps at the workshop and place them outside. Take 3 sun crystals and your 5 fragments to the beacon south of town.',
+      'Pip is building garden lamps to guide the way home. Three sun crystals and five star fragments will bring the beacon back to life.',
     goals: [
-      ['lamp', 'Place lamps', 3],
-      ['lit', 'Rebuild the beacon', 1],
+      ['lamp', 'Lamps installed', 3],
+      ['lit', 'Beacon restored', 1],
     ],
     gold: 250,
   },
   {
     name: 'Lantern night',
-    story: 'Return to the beacon after 6 PM. Ring the ferry bell and bring the valley together.',
-    goals: [['festival', 'Celebrate with the village', 1]],
+    story:
+      'As the sun sets, Pip will ring the ferry bell and the village will gather for Lantern Night.',
+    goals: [['festival', 'Festivals held', 1]],
     gold: 500,
   },
 ]

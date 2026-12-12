@@ -232,7 +232,10 @@ export class Painter {
       H = height / s
     const cx =
       g.px + 0.5 - limit(g.px - 18, -6, 6) * Math.max(0, 1 - Math.max(0, Math.abs(g.px - 18) - 6) / 12)
-    const cy = outdoor ? g.py - 1.6 - limit((g.py - 18) * 0.82, -2.3, 2.3) : g.py - 0.5
+    const yardBias = limit(1 - Math.abs(g.py - 18) / 10, 0, 1)
+    const cy = outdoor
+      ? g.py - 0.25 - (1.35 + limit((g.py - 18) * 0.8, -2.3, 1.9)) * yardBias
+      : g.py - 0.5
     const x0 = limit(outdoor ? cx - W / 2 : (g.map.width - W) / 2, 0, g.map.width - W)
     const y0 = limit(cy - H / 2, 0, g.map.height - H)
     c.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -391,8 +394,8 @@ export class Painter {
               animal && Math.cos(now * 0.00086 + n * 17) < 0,
             )
           c.globalAlpha = 1
-          if (npc && w.talked[t.variant] !== w.day)
-            this.marker(x, y - 53 + Math.sin(now * 0.003) * 2, '!', '#ffde65')
+          if (npc && g.bubble && t.x === g.impact[0] && t.y === g.impact[1])
+            this.marker(x, y - 52 + Math.sin(now * 0.005) * 3, '♥', '#ff7e93')
           if (t.kind === 'house' || t.kind === 'bakery') {
             for (let i = 0; i < 4; i++) {
               const p = (now * 0.00022 + i * 0.25) % 1
@@ -429,8 +432,8 @@ export class Painter {
               : moving
                 ? Math.floor(Math.sin(now * 0.014) * 2)
                 : Math.round(Math.sin(now * 0.003))),
-          43,
-          51,
+          48,
+          57,
           face === 3,
         )
         if (swing && g.lastTool) {
@@ -548,6 +551,31 @@ export class Painter {
           box(c, a, b, 2.6, 2, night ? '#fff99e' : snow ? '#fff' : '#ffd4d6')
         }
       }
+    }
+    if (outdoor && g.f.upgrades.includes('bees')) {
+      for (let i = 0; i < 5; i++) {
+        const u = now / 1000 + i * 22
+        const x = pos(12 + i * 3) + Math.sin(u * 0.8) * 42,
+          y = pos(18) + Math.cos(u * 1.4) * 29
+        oval(c, x, y, 5, 3, '#5e3a22')
+        box(c, x - 2, y - 2, 3, 5, '#ffbd26')
+        oval(c, x + 1, y - 3, 4, 1.7 + Math.sin(u * 18), '#fffad3d9')
+      }
+    }
+    if (g.broken) {
+      c.save()
+      c.translate(pos(18), pos(21))
+      for (const d of [-1, 1]) {
+        box(c, d * 34 - 5, -31, 10, 35, '#633625')
+        box(c, d * 34 - 3, -29, 6, 31, '#c78245')
+        c.save()
+        c.translate(d * 34, -27)
+        c.rotate(-d * 0.67)
+        box(c, d === 1 ? -34 : 0, 0, 34, 8, '#61332c')
+        box(c, d === 1 ? -34 : 0, 1, 34, 4, '#e6a463')
+        c.restore()
+      }
+      c.restore()
     }
     if (g.bubble) {
       const y = py - 62 + Math.sin(now / 420) * 1.6

@@ -37,7 +37,17 @@ export function Pixel({
   )
 }
 
-function Valley({ view, scene, motion }: { view: View; scene: Data['scene']; motion: boolean }) {
+function Valley({
+  view,
+  scene,
+  motion,
+  place,
+}: {
+  view: View
+  scene: Data['scene']
+  motion: boolean
+  place: { current: HTMLSpanElement | null }
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [error, setError] = useState(false)
   const settings = useRef({ view, scene, motion })
@@ -67,6 +77,8 @@ function Valley({ view, scene, motion }: { view: View; scene: Data['scene']; mot
         const now = view.sample(Date.now(), scene, run)
         try {
           painter.paint(now)
+          const name = region(view.w)
+          if (place.current && place.current.textContent !== name) place.current.textContent = name
         } catch {
           setError(true)
           return
@@ -115,6 +127,7 @@ export function FarmView({ data, collapse, pause, journal, bonus }: Props) {
   const { farm } = data
   const view = useMemo(() => new View(farm), [farm])
   const w = farm.world
+  const place = useRef<HTMLSpanElement>(null)
   const { weeds, broken } = condition(farm)
   const activity = farm.paused ? 'Farm paused' : broken ? 'Gate needs repair' : view.job.label
   const Sky =
@@ -122,12 +135,12 @@ export function FarmView({ data, collapse, pause, journal, bonus }: Props) {
       ? CloudRain
       : weather(w.day) === 'Snow'
         ? Snowflake
-        : w.time >= 1080
+        : data.scene === 'sunset' || (data.scene === 'auto' && w.time >= 1080)
           ? Moon
           : Sun
   return (
     <section className="farm" aria-label="Farm">
-      <Valley view={view} scene={data.scene} motion={data.motion} />
+      <Valley place={place} view={view} scene={data.scene} motion={data.motion} />
       <div className="hud top-left">
         <button
           className="glass level"
@@ -164,7 +177,7 @@ export function FarmView({ data, collapse, pause, journal, bonus }: Props) {
       <button className="hud glass almanac" onClick={journal} title="View valley progress">
         <Sky size={15} />
         {seasons[seasonsOf(w.day)]} {((w.day - 1) % 7) + 1}
-        <span>{region(w)}</span>
+        <span ref={place} />
       </button>
       {(weeds > 0 || broken) && (
         <div className="hud glass wear">

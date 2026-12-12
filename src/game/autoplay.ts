@@ -42,6 +42,7 @@ export interface Job {
 }
 export const facing = (x: number, y: number, a: number, b: number) =>
   Math.abs(a - x) > Math.abs(b - y) ? (a > x ? 1 : 3) : b > y ? 0 : 2
+const fields = ['carrots', 'cabbages', 'strawberries', 'wheat', 'pumpkins']
 const mineCost: [[number, number], [number, number]] = [
   [10, 6],
   [11, 4],
@@ -208,7 +209,7 @@ export class Routine {
       const tile = point(dry[0])
       return this.job(
         tile,
-        'Watering ' + crops[dry[1].crop].name.toLowerCase(),
+        'Watering ' + fields[dry[1].crop],
         1,
         () => {
           w.water--
@@ -237,7 +238,7 @@ export class Routine {
         crop = p.crop
       return this.job(
         point(id),
-        'Harvesting ' + crops[crop].name.toLowerCase(),
+        'Harvesting ' + fields[crop],
         5 + crop,
         () => {
           const qty =

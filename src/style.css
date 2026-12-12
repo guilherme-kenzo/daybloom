@@ -1159,15 +1159,15 @@ select {
   width: 100%;
   height: 56px;
   border-radius: 5px;
-  background: url(/art/valley.png) 25% / cover;
+  background: url(/art/spring.webp) 25% / cover;
 }
 .scenes .sunset {
-  background-image: url(/art/sunset.png);
+  background-image: url(/art/twilight.webp);
 }
 .scenes .auto {
   background:
     linear-gradient(110deg, #ead4ff18, #251834a8),
-    url(/art/valley.png) center / cover;
+    url(/art/spring.webp) center / cover;
 }
 .shortcut {
   padding: 4px 0;
