@@ -10,16 +10,18 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{
-      "title": "Daybloom",
-      "width": 1320,
-      "height": 880,
-      "minWidth": 900,
-      "minHeight": 630,
-      "center": true,
-      "dragDropEnabled": false,
-      "backgroundColor": "#16171d"
-    }],
+    "windows": [
+      {
+        "title": "Daybloom",
+        "width": 1320,
+        "height": 880,
+        "minWidth": 900,
+        "minHeight": 630,
+        "center": true,
+        "dragDropEnabled": false,
+        "backgroundColor": "#16171d"
+      }
+    ],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; media-src https:; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
@@ -27,6 +29,6 @@
   "bundle": {
     "active": true,
     "category": "Productivity",
-    "icon": ["icons/icon.png","icons/icon.icns","icons/icon.ico"]
+    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

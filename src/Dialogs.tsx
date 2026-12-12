@@ -1,111 +1,445 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react'
-import {Check,ChevronLeft,ChevronRight,Download,Search,Trash2,Upload,X} from 'lucide-react'
-import {clearSamples,colors,day,labelDate,priorities,statusNames,statuses,type Data,type Project,type Task} from './model'
-import {exportData,importData} from './storage'
-import {ProjectBadge} from './Tasks'
-import {Pixel} from './FarmView'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronLeft, ChevronRight, Download, Search, Trash2, Upload, X } from 'lucide-react'
+import {
+  clearSamples,
+  colors,
+  day,
+  labelDate,
+  priorities,
+  statusNames,
+  statuses,
+  type Data,
+  type Project,
+  type Task,
+} from './model'
+import { exportData, importData } from './storage'
+import { ProjectBadge } from './Tasks'
+import { Pixel } from './FarmView'
 
-export function Modal({title,children,close,kind=''}:{title:string,children:ReactNode,close:()=>void,kind?:string}){
-  const ref=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{
-    const el=ref.current!
+export function Modal({
+  title,
+  children,
+  close,
+  kind = '',
+}: {
+  title: string
+  children: ReactNode
+  close: () => void
+  kind?: string
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const el = ref.current!
     el.showModal()
-    const field=el.querySelector<HTMLElement>('input:not([type=checkbox]),textarea')
+    const field = el.querySelector<HTMLElement>('input:not([type=checkbox]),textarea')
     field?.focus()
-    return ()=>el.close()
-  },[])
-  return <dialog className={kind} ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();close()}}
-    onClick={e=>{if(e.target===e.currentTarget)close()}}>
-    <div className="dialog-inner">
-      <header><h2>{title}</h2><button className="icon" onClick={close} aria-label="Close"><X size={19}/></button></header>
-      {children}
-    </div>
-  </dialog>
+    return () => el.close()
+  }, [])
+  return (
+    <dialog
+      className={kind}
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
+      <div className="dialog-inner">
+        <header>
+          <h2>{title}</h2>
+          <button className="icon" onClick={close} aria-label="Close">
+            <X size={19} />
+          </button>
+        </header>
+        {children}
+      </div>
+    </dialog>
+  )
 }
-export function TaskEditor({initial,data,close,save,del}:{initial:Task,data:Data,close:()=>void,save:(t:Task)=>void,del:()=>void}){
-  const [t,set]=useState(initial)
-  const existing=data.tasks.some(o=>o.id===initial.id)
-  const patch=(v:Partial<Task>)=>set({...t,...v})
-  const [confirm,setConfirm]=useState(false)
-  return <form onSubmit={e=>{e.preventDefault();if(t.title.trim())save(t)}} onKeyDown={e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))e.currentTarget.requestSubmit()}}>
-    <input className="title-input" aria-label="Task title" value={t.title} placeholder="Task title" maxLength={300} required onChange={e=>patch({title:e.target.value})}/>
-    <textarea aria-label="Notes" rows={3} placeholder="Add notes…" value={t.notes} maxLength={20000} onChange={e=>patch({notes:e.target.value})}/>
-    <div className="fields">
-      <label>Status<select aria-label="Status" value={t.status} onChange={e=>patch({status:e.target.value as Task['status']})}>
-        {statuses.map(s=><option key={s} value={s}>{statusNames[s]}</option>)}</select></label>
-      <label>Project<select aria-label="Project" value={t.project} onChange={e=>patch({project:e.target.value})}><option value="">No project</option>
-        {data.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label>Due date<input type="date" value={t.date} min="0001-01-01" max="9999-12-31" onChange={e=>patch({date:e.target.value,time:e.target.value?t.time:''})}/></label>
-      <label>Time<input type="time" disabled={!t.date} value={t.time} onChange={e=>patch({time:e.target.value})}/></label>
-      <label>Priority<select aria-label="Priority" value={t.priority} onChange={e=>patch({priority:+e.target.value})}>{priorities.map((p,i)=><option key={p} value={i}>{p}</option>)}</select></label>
-    </div>
-    <div className="actions">
-      {existing&&<button type="button" className="text-button danger" onClick={()=>confirm?del():setConfirm(true)}><Trash2 size={15}/>{confirm?'Confirm delete':'Delete'}</button>}
-      <button className="subtle" type="button" onClick={close}>Cancel</button>
-      <button className="primary" disabled={!t.title.trim()}>{existing?'Save changes':'Create task'}</button>
-    </div>
-  </form>
+export function TaskEditor({
+  initial,
+  data,
+  close,
+  save,
+  del,
+}: {
+  initial: Task
+  data: Data
+  close: () => void
+  save: (t: Task) => void
+  del: () => void
+}) {
+  const [t, set] = useState(initial)
+  const existing = data.tasks.some((o) => o.id === initial.id)
+  const patch = (v: Partial<Task>) => set({ ...t, ...v })
+  const [confirm, setConfirm] = useState(false)
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (t.title.trim()) save(t)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.requestSubmit()
+      }}
+    >
+      <input
+        className="title-input"
+        aria-label="Task title"
+        value={t.title}
+        placeholder="Task title"
+        maxLength={300}
+        required
+        onChange={(e) => patch({ title: e.target.value })}
+      />
+      <textarea
+        aria-label="Notes"
+        rows={3}
+        placeholder="Add notes…"
+        value={t.notes}
+        maxLength={20000}
+        onChange={(e) => patch({ notes: e.target.value })}
+      />
+      <div className="fields">
+        <label>
+          Status
+          <select
+            aria-label="Status"
+            value={t.status}
+            onChange={(e) => patch({ status: e.target.value as Task['status'] })}
+          >
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {statusNames[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Project
+          <select
+            aria-label="Project"
+            value={t.project}
+            onChange={(e) => patch({ project: e.target.value })}
+          >
+            <option value="">No project</option>
+            {data.projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Due date
+          <input
+            type="date"
+            value={t.date}
+            min="0001-01-01"
+            max="9999-12-31"
+            onChange={(e) => patch({ date: e.target.value, time: e.target.value ? t.time : '' })}
+          />
+        </label>
+        <label>
+          Time
+          <input
+            type="time"
+            disabled={!t.date}
+            value={t.time}
+            onChange={(e) => patch({ time: e.target.value })}
+          />
+        </label>
+        <label>
+          Priority
+          <select
+            aria-label="Priority"
+            value={t.priority}
+            onChange={(e) => patch({ priority: +e.target.value })}
+          >
+            {priorities.map((p, i) => (
+              <option key={p} value={i}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="actions">
+        {existing && (
+          <button
+            type="button"
+            className="text-button danger"
+            onClick={() => (confirm ? del() : setConfirm(true))}
+          >
+            <Trash2 size={15} />
+            {confirm ? 'Confirm delete' : 'Delete'}
+          </button>
+        )}
+        <button className="subtle" type="button" onClick={close}>
+          Cancel
+        </button>
+        <button className="primary" disabled={!t.title.trim()}>
+          {existing ? 'Save changes' : 'Create task'}
+        </button>
+      </div>
+    </form>
+  )
 }
-export function GoalEditor({data,date,save}:{data:Data,date:string,save:(date:string,text:string)=>void}){
-  const [current,setCurrent]=useState(date)
-  const [text,setText]=useState(data.goals[current]||'')
-  function go(d:string){if(d){setCurrent(d);setText(data.goals[d]||'')}}
-  return <form onSubmit={e=>{e.preventDefault();save(current,text)}}>
-    <textarea maxLength={300} aria-label="Daily goal" placeholder="What would make this a good day?" value={text} rows={4} onChange={e=>setText(e.target.value)}/>
-    <div className="goal-date">
-      <button type="button" aria-label="Previous day" className="icon" onClick={()=>go(day(new Date(current+'T12:00:00'),-1))}><ChevronLeft size={16}/></button>
-      <input aria-label="Goal date" type="date" value={current} onChange={e=>go(e.target.value)}/>
-      <button type="button" aria-label="Next day" className="icon" onClick={()=>go(day(new Date(current+'T12:00:00'),1))}><ChevronRight size={16}/></button>
-      <button className="primary">Save goal</button>
-    </div>
-  </form>
-}
-export function ProjectEditor({initial,data,save,del}:{initial:Project,data:Data,save:(p:Project)=>void,del:()=>void}){
-  const [p,set]=useState(initial)
-  const [confirm,setConfirm]=useState(false)
-  const exists=data.projects.some(o=>o.id===p.id)
-  const duplicate=data.projects.some(o=>o.id!==p.id&&o.name.toLowerCase()===p.name.trim().toLowerCase())
-  return <form onSubmit={e=>{e.preventDefault();if(!duplicate&&p.name.trim())save({...p,name:p.name.trim()})}}>
-    <input aria-label="Project name" placeholder="Project name" value={p.name} maxLength={36} required onChange={e=>set({...p,name:e.target.value})}/>
-    {duplicate&&<p className="error">This name is already in use.</p>}
-    <div className="swatches">{colors.map(c=><button type="button" aria-label={'Choose '+c} key={c} style={{background:c}} onClick={()=>set({...p,color:c})}>{p.color===c&&<Check size={16}/>}</button>)}</div>
-    {confirm&&<p className="hint">Tasks in this project will move to No project.</p>}
-    <div className="actions">
-      {exists&&<button type="button" className="text-button danger" onClick={()=>confirm?del():setConfirm(true)}>{confirm?'Confirm delete':'Delete project'}</button>}
-      <button className="primary" disabled={duplicate||!p.name.trim()}>{exists?'Save project':'Create project'}</button>
-    </div>
-  </form>
-}
-export function SearchTasks({data,edit}:{data:Data,edit:(t:Task)=>void}){
-  const [query,set]=useState('')
-  const matches=data.tasks.filter(t=>(t.title+' '+t.notes).toLowerCase().includes(query.toLowerCase()))
-  return <><div className="search-input"><Search size={18}/><input placeholder="Search titles and notes…" value={query} onChange={e=>set(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&matches.length)edit(matches[0])}}/></div>
-    <div className="results">{matches.map(t=><button key={t.id} onClick={()=>edit(t)}><span>{t.title}</span><ProjectBadge project={data.projects.find(p=>p.id===t.project)}/>{t.date&&<small>{labelDate(t.date)}</small>}</button>)}
-    {!matches.length&&<p className="hint">No matching tasks.</p>}</div></>
-}
-export function Settings({data,patch,restore}:{data:Data,patch:(d:Partial<Data>)=>void,restore:(d:Data)=>void}){
-  const [pending,setPending]=useState<Data|null>(null)
-  const [message,show]=useState('')
-  const [clear,setClear]=useState(false)
-  async function backup(){
-    try{if(await exportData(data))show('Backup saved.')}catch(e){show(String(e))}
+export function GoalEditor({
+  data,
+  date,
+  save,
+}: {
+  data: Data
+  date: string
+  save: (date: string, text: string) => void
+}) {
+  const [current, setCurrent] = useState(date)
+  const [text, setText] = useState(data.goals[current] || '')
+  function go(d: string) {
+    if (d) {
+      setCurrent(d)
+      setText(data.goals[d] || '')
+    }
   }
-  async function read(){
-    try{show('');setPending(await importData())}catch{show('Could not open that file. Choose a Daybloom JSON backup.')}
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        save(current, text)
+      }}
+    >
+      <textarea
+        maxLength={300}
+        aria-label="Daily goal"
+        placeholder="What would make this a good day?"
+        value={text}
+        rows={4}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="goal-date">
+        <button
+          type="button"
+          aria-label="Previous day"
+          className="icon"
+          onClick={() => go(day(new Date(current + 'T12:00:00'), -1))}
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <input aria-label="Goal date" type="date" value={current} onChange={(e) => go(e.target.value)} />
+        <button
+          type="button"
+          aria-label="Next day"
+          className="icon"
+          onClick={() => go(day(new Date(current + 'T12:00:00'), 1))}
+        >
+          <ChevronRight size={16} />
+        </button>
+        <button className="primary">Save goal</button>
+      </div>
+    </form>
+  )
+}
+export function ProjectEditor({
+  initial,
+  data,
+  save,
+  del,
+}: {
+  initial: Project
+  data: Data
+  save: (p: Project) => void
+  del: () => void
+}) {
+  const [p, set] = useState(initial)
+  const [confirm, setConfirm] = useState(false)
+  const exists = data.projects.some((o) => o.id === p.id)
+  const duplicate = data.projects.some(
+    (o) => o.id !== p.id && o.name.toLowerCase() === p.name.trim().toLowerCase(),
+  )
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!duplicate && p.name.trim()) save({ ...p, name: p.name.trim() })
+      }}
+    >
+      <input
+        aria-label="Project name"
+        placeholder="Project name"
+        value={p.name}
+        maxLength={36}
+        required
+        onChange={(e) => set({ ...p, name: e.target.value })}
+      />
+      {duplicate && <p className="error">This name is already in use.</p>}
+      <div className="swatches">
+        {colors.map((c) => (
+          <button
+            type="button"
+            aria-label={'Choose ' + c}
+            key={c}
+            style={{ background: c }}
+            onClick={() => set({ ...p, color: c })}
+          >
+            {p.color === c && <Check size={16} />}
+          </button>
+        ))}
+      </div>
+      {confirm && <p className="hint">Tasks in this project will move to No project.</p>}
+      <div className="actions">
+        {exists && (
+          <button
+            type="button"
+            className="text-button danger"
+            onClick={() => (confirm ? del() : setConfirm(true))}
+          >
+            {confirm ? 'Confirm delete' : 'Delete project'}
+          </button>
+        )}
+        <button className="primary" disabled={duplicate || !p.name.trim()}>
+          {exists ? 'Save project' : 'Create project'}
+        </button>
+      </div>
+    </form>
+  )
+}
+export function SearchTasks({ data, edit }: { data: Data; edit: (t: Task) => void }) {
+  const [query, set] = useState('')
+  const matches = data.tasks.filter((t) =>
+    (t.title + ' ' + t.notes).toLowerCase().includes(query.toLowerCase()),
+  )
+  return (
+    <>
+      <div className="search-input">
+        <Search size={18} />
+        <input
+          placeholder="Search titles and notes…"
+          value={query}
+          onChange={(e) => set(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && matches.length) edit(matches[0])
+          }}
+        />
+      </div>
+      <div className="results">
+        {matches.map((t) => (
+          <button key={t.id} onClick={() => edit(t)}>
+            <span>{t.title}</span>
+            <ProjectBadge project={data.projects.find((p) => p.id === t.project)} />
+            {t.date && <small>{labelDate(t.date)}</small>}
+          </button>
+        ))}
+        {!matches.length && <p className="hint">No matching tasks.</p>}
+      </div>
+    </>
+  )
+}
+export function Settings({
+  data,
+  patch,
+  restore,
+}: {
+  data: Data
+  patch: (d: Partial<Data>) => void
+  restore: (d: Data) => void
+}) {
+  const [pending, setPending] = useState<Data | null>(null)
+  const [message, show] = useState('')
+  const [clear, setClear] = useState(false)
+  async function backup() {
+    try {
+      if (await exportData(data)) show('Backup saved.')
+    } catch (e) {
+      show(String(e))
+    }
   }
-  return <div className="settings">
-    <h3>Farm lighting</h3>
-    <div className="scenes">{(['auto','day','sunset'] as const).map((s,i)=><button key={s} onClick={()=>patch({scene:s})} className={data.scene===s?'selected':''}><div className={s}/>{['Local time','Daylight','Sunset'][i]}</button>)}</div>
-    <label className="setting-row">Animate the farm<input type="checkbox" checked={data.motion} onChange={e=>patch({motion:e.target.checked})}/></label>
-    <h3>Workspace</h3>
-    <div className="row"><button className="subtle" onClick={backup}><Download size={15}/>Export backup</button><button className="subtle" onClick={read}><Upload size={15}/>Import backup</button></div>
-    {message&&<p className="hint">{message}</p>}
-    {pending&&<><p>Replace this workspace with {pending.tasks.length} tasks and the farm in your backup?</p><div className="row"><button className="subtle" onClick={()=>setPending(null)}>Cancel</button><button className="primary" onClick={()=>restore(pending)}>Restore backup</button></div></>}
-    {(data.sampleGoal||data.tasks.some(t=>t.sample))&&<div className="setting-row">
-      <span>Starter tasks and goal<small>Keep everything you’ve edited.</small></span>
-      <button className="subtle danger" onClick={()=>{if(clear)patch(clearSamples(data));else setClear(true)}}>{clear?'Confirm removal':'Remove examples'}</button></div>}
-    <h3>Keyboard shortcuts</h3>
-    {['New task','Search','Ask Pip','Switch list / board','Toggle sidebar'].map((s,i)=><div className="shortcut" key={s}>{s}<kbd>⌘ {['N','K','J','B','\\'][i]}</kbd></div>)}
-    <div className="credits"><Pixel name="sprout" size={20}/> Daybloom · 0.1.0</div>
-  </div>
+  async function read() {
+    try {
+      show('')
+      setPending(await importData())
+    } catch {
+      show('Could not open that file. Choose a Daybloom JSON backup.')
+    }
+  }
+  return (
+    <div className="settings">
+      <h3>Farm lighting</h3>
+      <div className="scenes">
+        {(['auto', 'day', 'sunset'] as const).map((s, i) => (
+          <button
+            key={s}
+            onClick={() => patch({ scene: s })}
+            className={data.scene === s ? 'selected' : ''}
+          >
+            <div className={s} />
+            {['Local time', 'Daylight', 'Sunset'][i]}
+          </button>
+        ))}
+      </div>
+      <label className="setting-row">
+        Animate the farm
+        <input
+          type="checkbox"
+          checked={data.motion}
+          onChange={(e) => patch({ motion: e.target.checked })}
+        />
+      </label>
+      <h3>Workspace</h3>
+      <div className="row">
+        <button className="subtle" onClick={backup}>
+          <Download size={15} />
+          Export backup
+        </button>
+        <button className="subtle" onClick={read}>
+          <Upload size={15} />
+          Import backup
+        </button>
+      </div>
+      {message && <p className="hint">{message}</p>}
+      {pending && (
+        <>
+          <p>Replace this workspace with {pending.tasks.length} tasks and the farm in your backup?</p>
+          <div className="row">
+            <button className="subtle" onClick={() => setPending(null)}>
+              Cancel
+            </button>
+            <button className="primary" onClick={() => restore(pending)}>
+              Restore backup
+            </button>
+          </div>
+        </>
+      )}
+      {(data.sampleGoal || data.tasks.some((t) => t.sample)) && (
+        <div className="setting-row">
+          <span>
+            Starter tasks and goal<small>Keep everything you’ve edited.</small>
+          </span>
+          <button
+            className="subtle danger"
+            onClick={() => {
+              if (clear) patch(clearSamples(data))
+              else setClear(true)
+            }}
+          >
+            {clear ? 'Confirm removal' : 'Remove examples'}
+          </button>
+        </div>
+      )}
+      <h3>Keyboard shortcuts</h3>
+      {['New task', 'Search', 'Ask Pip', 'Switch list / board', 'Toggle sidebar'].map((s, i) => (
+        <div className="shortcut" key={s}>
+          {s}
+          <kbd>⌘ {['N', 'K', 'J', 'B', '\\'][i]}</kbd>
+        </div>
+      ))}
+      <div className="credits">
+        <Pixel name="sprout" size={20} /> Daybloom · 0.1.0
+      </div>
+    </div>
+  )
 }
