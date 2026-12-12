@@ -2,6 +2,8 @@
 
 One Rust process hosts one private workspace. All devices with the same token can read and change everything. Use a separate process, port, secret and database for each independent workspace. The desktop app works offline and starts with sync off.
 
+For the managed Debian host, see the [deployment and SSH runbook](ops/README.md). The commands below also work for a standalone installation.
+
 ## Install on a small Linux box
 
 The static packages include SQLite. Choose `x86_64` for an Intel or AMD server or `aarch64` for a 64-bit ARM machine. Check with `uname -m`. Transfer the matching archive to the box and compare its SHA-256 digest with the release checksums. For a modern systemd host with OpenSSL, run the following in the extracted directory.

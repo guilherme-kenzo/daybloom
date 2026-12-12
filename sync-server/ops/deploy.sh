@@ -29,7 +29,7 @@ shasum -a 256 -c SHA256SUMS
 chmod 0755 daybloom-sync
 if [[ "${1:-}" == --verify-only ]]; then exit 0; fi
 [[ $# == 0 && -f "$config" ]] || { echo 'Expected ~/.ssh/daybloom/config or --verify-only.' >&2; exit 1; }
-COPYFILE_DISABLE=1 tar -cf - ARCH SHA256SUMS daybloom-sync install.sh daybloom-sync.service apply.sh |
+COPYFILE_DISABLE=1 tar --format=ustar -cf - ARCH SHA256SUMS daybloom-sync install.sh daybloom-sync.service apply.sh |
   ssh -F "$config" -o BatchMode=yes -o StrictHostKeyChecking=yes -T daybloom-admin '
     set -eu
     umask 077
