@@ -7,7 +7,10 @@ on:
       - .github/workflows/sync-server.yml
       - sync-server/**
       - tests/sync/**
-      - src/sync/**
+      - src/sync.ts
+      - src/merge.ts
+      - src/model.ts
+      - src/storage.ts
       - package*.json
   pull_request:
     paths: *inputs
