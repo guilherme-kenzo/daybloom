@@ -66,26 +66,26 @@ function App({ initial }: { initial: Data }) {
   const [view, setView] = useState('today')
   const [panel, open] = useState<Panel>(null)
   const [sidebar, toggle] = useState(true)
-  const [expanded, expand] = useState(()=>localStorage.getItem('daybloom.start')!=='planner')
-  const [radioOpen,setRadioOpen]=useState(false)
-  useEffect(()=>{
-    if(!radioOpen)return
-    const dismiss=(e:PointerEvent)=>{
-      if(!(e.target as Element).closest('aside,button[aria-label="Lo-fi radio"]'))setRadioOpen(false)
+  const [expanded, expand] = useState(() => localStorage.getItem('daybloom.start') !== 'planner')
+  const [radioOpen, setRadioOpen] = useState(false)
+  useEffect(() => {
+    if (!radioOpen) return
+    const dismiss = (e: PointerEvent) => {
+      if (!(e.target as Element).closest('aside,button[aria-label="Lo-fi radio"]')) setRadioOpen(false)
     }
-    document.addEventListener('pointerdown',dismiss)
-    return ()=>document.removeEventListener('pointerdown',dismiss)
-  },[radioOpen])
-  function play(){
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [radioOpen])
+  function play() {
     notify(null)
     toggle(true)
-    patch({farm:advance(data.farm,Date.now())})
+    patch({ farm: advance(data.farm, Date.now()) })
     expand(true)
   }
-  useEffect(()=>{
-    localStorage.setItem('daybloom.start',expanded?'valley':'planner')
-    if(!expanded)setRadioOpen(false)
-  },[expanded])
+  useEffect(() => {
+    localStorage.setItem('daybloom.start', expanded ? 'valley' : 'planner')
+    if (!expanded) setRadioOpen(false)
+  }, [expanded])
   const [hidden, hide] = useState(false)
   const [filter, setFilter] = useState(false)
   const [priority, pickPriority] = useState(-1)
@@ -197,7 +197,7 @@ function App({ initial }: { initial: Data }) {
     patch({ farm: next })
   }
   useEffect(() => {
-    if(expanded)return
+    if (expanded) return
     // Walking is rendered by the farm itself. Wake the planner only on a new
     // activity, a clock change or a change in farm condition.
     const tick = () =>
@@ -250,7 +250,7 @@ function App({ initial }: { initial: Data }) {
   }, [bonus])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (panel||expanded) return
+      if (panel || expanded) return
       if (e.key === 'Escape') {
         expand(false)
         setFilter(false)
@@ -281,7 +281,13 @@ function App({ initial }: { initial: Data }) {
           ? 'Edit project'
           : 'New project'
   return (
-    <div className={'app ' + (!sidebar ? 'compact ' : '') + (expanded ? 'focus'+(radioOpen?' radio-open':'') : '')}>
+    <div
+      className={
+        'app ' +
+        (!sidebar ? 'compact ' : '') +
+        (expanded ? 'focus' + (radioOpen ? ' radio-open' : '') : '')
+      }
+    >
       <aside>
         <div className="brand">
           <Pixel name="sprout" size={36} />
@@ -346,7 +352,10 @@ function App({ initial }: { initial: Data }) {
             </div>
           ))}
           <div className="separator" />
-          <button className="nav-item play-game" title="Play valley" onClick={play}><Gamepad2/><span>Play valley</span></button>
+          <button className="nav-item play-game" title="Play valley" onClick={play}>
+            <Gamepad2 />
+            <span>Play valley</span>
+          </button>
           <button className="nav-item" title="Farm journal" onClick={() => open('journal')}>
             <BookOpen />
             <span>Farm journal</span>
@@ -373,7 +382,13 @@ function App({ initial }: { initial: Data }) {
           />
         )}
         {expanded ? (
-          <FarmGame farm={farm} save={farm=>patch({farm})} back={()=>expand(false)} motion={data.motion} radio={()=>setRadioOpen(t=>!t)}/>
+          <FarmGame
+            farm={farm}
+            save={(farm) => patch({ farm })}
+            back={() => expand(false)}
+            motion={data.motion}
+            radio={() => setRadioOpen((t) => !t)}
+          />
         ) : (
           <section className="workspace" ref={scroller}>
             <div className="page-head">

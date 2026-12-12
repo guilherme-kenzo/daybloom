@@ -120,7 +120,8 @@ export function apply(data: Data, actions: Change[], now = Date.now()) {
     farm: advance(data.farm, now),
   }
   next.farm = { ...next.farm, log: [...next.farm.log] }
-  if(next.farm.world===data.farm.world&&next.farm.world)next.farm.world=structuredClone(next.farm.world)
+  if (next.farm.world === data.farm.world && next.farm.world)
+    next.farm.world = structuredClone(next.farm.world)
   for (const a of actions) {
     if (a.type === 'delete') next.tasks = next.tasks.filter((t) => t.id !== a.id)
     if (a.type === 'goal') {

@@ -1,4 +1,4 @@
-import {tend,maxEnergy, type World} from './game/state'
+import { tend, maxEnergy, type World } from './game/state'
 export const SECOND = 1000
 export const HOUR = 3600 * SECOND
 export const STEP = 14 * SECOND
@@ -112,7 +112,7 @@ function finish(f: Farm, at: number) {
       break
     }
     case 7:
-      if(f.world)tend(f.world)
+      if (f.world) tend(f.world)
       f.xp += 2
       break
   }
@@ -122,7 +122,7 @@ function finish(f: Farm, at: number) {
 export function advance(f: Farm, now: number): Farm {
   if (now <= f.last) return f
   const next = { ...f, log: [...f.log] }
-  if(f.world)next.world=structuredClone(f.world)
+  if (f.world) next.world = structuredClone(f.world)
   if (next.paused) {
     next.progressAt += now - next.last
     next.last = now
@@ -158,10 +158,13 @@ export function reward(f: Farm, done: boolean, task: string) {
   f.boost = Math.min(3, f.boost + (done ? 0.5 : 0.25))
   f.xp += done ? 25 : 5
   if (done) f.coins += 15
-  if(f.world){
-    const w=f.world
-    w.energy=Math.min(maxEnergy(w),w.energy+(done?30:10))
-    if(done){w.seeds[(w.stats.tasks||0)%5]+=3;w.stats.tasks=(w.stats.tasks||0)+1}
+  if (f.world) {
+    const w = f.world
+    w.energy = Math.min(maxEnergy(w), w.energy + (done ? 30 : 10))
+    if (done) {
+      w.seeds[(w.stats.tasks || 0) % 5] += 3
+      w.stats.tasks = (w.stats.tasks || 0) + 1
+    }
   }
   if (weeds) note(f, broken ? 'Pip mended the gate and cleared the garden.' : 'Pip cleared the weeds.')
   note(f, done ? 'Finished “' + task + '” · +25 XP, +15 coins' : 'Started “' + task + '” · +5 XP')

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
 const click = async (p: Page, name: string) => button(p, name).click()
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(()=>localStorage.setItem('daybloom.start','planner'))
+  await page.addInitScript(() => localStorage.setItem('daybloom.start', 'planner'))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
 })
@@ -76,7 +76,7 @@ test('farm scenes, min-size layout, break mode and radio controls', async ({ pag
   await expect(p.locator('.activity')).toContainText('Farm paused')
   await click(p, 'Resume farm')
   await click(p, 'Expand farm')
-  await expect(p.getByRole('region',{name:'Starling Valley'})).toBeVisible()
+  await expect(p.getByRole('region', { name: 'Starling Valley' })).toBeVisible()
   await click(p, 'Back to tasks')
   await click(p, 'Hide farm')
   await click(p, 'Show farm')

@@ -1,4 +1,4 @@
-import {worldSchema} from './game/state'
+import { worldSchema } from './game/state'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { z } from 'zod'
 import { STEP, activities } from './farm'

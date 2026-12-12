@@ -250,7 +250,13 @@ export function FarmView({ data, expanded, collapse, expand, pause, journal, bon
           title={expanded ? 'Back to tasks' : 'Expand farm'}
           aria-label={expanded ? 'Back to tasks' : 'Expand farm'}
         >
-          {expanded ? <Minimize2 size={17} /> : <><Maximize2 size={15} /> Play valley</>}
+          {expanded ? (
+            <Minimize2 size={17} />
+          ) : (
+            <>
+              <Maximize2 size={15} /> Play valley
+            </>
+          )}
         </button>
         {!expanded && (
           <button className="glass square" onClick={collapse} title="Hide farm" aria-label="Hide farm">
