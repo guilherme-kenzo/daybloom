@@ -1,3 +1,4 @@
+import {worldSchema} from './game/state'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { z } from 'zod'
 import { STEP, activities } from './farm'
@@ -39,6 +40,7 @@ const schema = z.object({
   ),
   goals: z.record(z.iso.date(), z.string()),
   farm: z.object({
+    world: worldSchema.optional(),
     started: whole,
     last: whole,
     progressAt: whole,
