@@ -60,6 +60,7 @@ function needsUpload(local: Shared, remote: Shared, manual: boolean) {
 export async function synchronize(channel: Channel, manual = false) {
   const { server, request, commit, current } = channel
   for (let attempt = 0; attempt < 6; attempt++) {
+    if (current().blocked) return false
     const raw = current().checkpoint
     const savedState = raw === undefined ? undefined : checked(saved, raw)
     const previous = savedState?.server === server ? savedState : undefined
@@ -114,6 +115,13 @@ export async function synchronize(channel: Channel, manual = false) {
       if (!remote || needsUpload(merged, remote, manual))
         next.pending = { id: crypto.randomUUID(), doc: merged }
     }
+    // Never strand an unsendable snapshot in the outbox. After trimming
+    // a large workspace the next attempt must be able to send the new one.
+    if (
+      next.pending &&
+      new TextEncoder().encode(JSON.stringify(next.pending.doc)).length > 8 * 1024 * 1024
+    )
+      throw new Error('Workspace exceeds the 8 MiB sync limit. Export a backup before reducing it.')
     if (change || next.pending || !equal(next, previous)) await commit(next, change)
     if (!next.pending) return true
     const version = next.pending
@@ -129,7 +137,7 @@ export async function synchronize(channel: Channel, manual = false) {
     await commit(next)
     // A local edit or delete during the request is still dirty. Never
     // install the acknowledged snapshot over the newer workspace.
-    if (samePlanner(current().data, version.doc)) return true
+    if (!needsUpload(current().data, version.doc, false)) return true
   }
   throw new Error('The workspace is busy. Daybloom will retry shortly.')
 }

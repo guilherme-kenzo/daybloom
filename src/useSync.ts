@@ -113,7 +113,7 @@ export function useSync(data: Data, initial: unknown, blocked: boolean, install:
       )
       deferred.current = !done
       failures.current = 0
-      if (!done) delay = 3000
+      if (!done) delay = latest.current.blocked ? 30000 : 250
       update((s) => ({
         ...s,
         busy: false,
@@ -163,6 +163,7 @@ export function useSync(data: Data, initial: unknown, blocked: boolean, install:
       update({ connection: null, busy: false, error: '' })
     } catch (e) {
       update((s) => ({ ...s, error: String(e) }))
+      schedule(30000)
     } finally {
       running.current = false
     }

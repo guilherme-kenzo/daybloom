@@ -341,7 +341,13 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
         </nav>
         <div className="side-bottom">
           <Radio data={data} patch={patch} />
-          <button className="nav-item" title="Settings" onClick={() => open('settings')}>
+          <button
+            className="nav-item"
+            aria-label="Settings"
+            aria-description={sync.error || undefined}
+            title="Settings"
+            onClick={() => open('settings')}
+          >
             <SettingsIcon />
             <span>Settings</span>
             {sync.connection && (

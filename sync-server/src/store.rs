@@ -143,10 +143,14 @@ impl Store {
         let id = db
             .query_row("SELECT id FROM identity", [], |r| r.get(0))
             .map_err(failure)?;
-        if let Some(h) = head(&db)? {
-            unpack(&db, &h)?;
-        }
         Ok(Self { db, id })
+    }
+
+    pub fn verify(&self) -> Result<()> {
+        if let Some(h) = head(&self.db)? {
+            unpack(&self.db, &h)?;
+        }
+        Ok(())
     }
 
     pub fn read(&mut self, req: Read) -> Result<Value> {
@@ -239,5 +243,97 @@ impl Store {
         }
         println!("{doc}");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Value {
+        json!({"version":1,"tasks":[],"projects":[],"goals":{},"farm":{
+            "last":1,"started":1,"progressAt":1,"turn":1,"coins":0,"crops":0,"xp":0,
+            "friendship":0,"paused":false,"elapsed":0,"log":[],"upgrades":[],
+            "world":{"day":1,"bag":[],"stats":{}}
+        }})
+    }
+    fn append(store: &mut Store, parent: Option<Uuid>) -> Uuid {
+        let id = Uuid::new_v4();
+        store
+            .write(Write {
+                server: store.id.parse().unwrap(),
+                parent,
+                id,
+                doc: sample(),
+            })
+            .unwrap();
+        id
+    }
+
+    #[test]
+    fn damaged_head_does_not_prevent_recovery_of_older_snapshot() {
+        let mut store = Store::open(Path::new(":memory:")).unwrap();
+        let first = append(&mut store, None);
+        append(&mut store, Some(first));
+        store.verify().unwrap();
+        store
+            .db
+            .execute("UPDATE revisions SET digest=zeroblob(32) WHERE seq=2", [])
+            .unwrap();
+        assert!(store.verify().is_err());
+        assert_eq!(unpack(&store.db, &first.to_string()).unwrap(), sample());
+        store
+            .db
+            .execute("UPDATE revisions SET body=X'010203' WHERE seq=2", [])
+            .unwrap();
+        assert!(store.verify().is_err());
+        store.export(&first.to_string()).unwrap();
+    }
+
+    #[test]
+    fn failed_transaction_preserves_head_and_prior_receipts() {
+        let mut store = Store::open(Path::new(":memory:")).unwrap();
+        let first = append(&mut store, None);
+        store.db.execute_batch("CREATE TRIGGER reject_write AFTER INSERT ON revisions BEGIN SELECT RAISE(ABORT,'write failed'); END;").unwrap();
+        let id = Uuid::new_v4();
+        assert!(store
+            .write(Write {
+                server: store.id.parse().unwrap(),
+                parent: Some(first),
+                id,
+                doc: sample()
+            })
+            .is_err());
+        assert!(!known(&store.db, id).unwrap());
+        assert_eq!(head(&store.db).unwrap(), Some(first.to_string()));
+        store.verify().unwrap();
+    }
+
+    #[test]
+    fn recent_daily_snapshot_survives_pruning_then_expires() {
+        let mut store = Store::open(Path::new(":memory:")).unwrap();
+        let first = append(&mut store, None);
+        store
+            .db
+            .execute(
+                "UPDATE revisions SET created=unixepoch('now','-5 days')",
+                [],
+            )
+            .unwrap();
+        let mut latest = first;
+        for _ in 0..72 {
+            latest = append(&mut store, Some(latest));
+        }
+        assert!(unpack(&store.db, &first.to_string()).is_ok());
+        store
+            .db
+            .execute(
+                "UPDATE revisions SET created=unixepoch('now','-31 days') WHERE seq=1",
+                [],
+            )
+            .unwrap();
+        append(&mut store, Some(latest));
+        assert!(unpack(&store.db, &first.to_string()).is_err());
+        assert!(known(&store.db, first).unwrap());
     }
 }

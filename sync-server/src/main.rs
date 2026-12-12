@@ -98,7 +98,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let db = Store::open(&path).map_err(|_| "Unable to verify the database. Startup stopped.")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        if !path.try_exists()? {
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&path)?;
+        }
+    }
+    let db = Store::open(&path).map_err(|_| "Unable to open the database. Startup stopped.")?;
+    db.verify().map_err(|_| {
+        "Damaged latest snapshot. Use history and export to recover an earlier revision."
+    })?;
     let state = App {
         db: Arc::new(Mutex::new(db)),
         auth: Arc::new(format!("Bearer {token}")),

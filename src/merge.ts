@@ -75,6 +75,7 @@ function mergeFarm(base: Farm | undefined, local: Farm, remote: Farm, conflict: 
   if (!base || local.started !== remote.started) {
     // A second installation can have a completely unrelated save. Never
     // splice its inventory or timers into an established world.
+    if (local.turn > 0 && remote.turn > 0 && local.started !== remote.started) conflict()
     return local.turn > remote.turn ? local : remote
   }
   if (equal(local, base)) return remote
@@ -124,9 +125,10 @@ export function merge(base: Shared | undefined, input: Shared, remote: Shared) {
   // Untouched examples use fresh random IDs on each install. The existing
   // workspace owns its examples and default folders. Keep real local edits.
   let local = input
-  if (!base) {
-    const defaults = index(starter().projects)
-    const clean = clearSamples({ ...starter(), ...input })
+  const initial = base ? undefined : starter()
+  const defaults = index(initial?.projects ?? [])
+  if (initial) {
+    const clean = clearSamples({ ...initial, ...input })
     const projects = clean.projects.filter(
       (p) => !equal(defaults.get(p.id), p) || clean.tasks.some((t) => t.project === p.id),
     )
@@ -173,8 +175,8 @@ export function merge(base: Shared | undefined, input: Shared, remote: Shared) {
   }
   const projects = items<Project>(base?.projects ?? [], local.projects, remote.projects, (o, l, r) => ({
     id: r.id,
-    name: choose(o?.name, l.name, r.name),
-    color: choose(o?.color, l.color, r.color),
+    name: choose((o ?? defaults.get(l.id))?.name, l.name, r.name),
+    color: choose((o ?? defaults.get(l.id))?.color, l.color, r.color),
   }))
   const folders = index(projects)
   const tasks = items<Task>(base?.tasks ?? [], local.tasks, remote.tasks, (o, l, r) => {

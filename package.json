@@ -11,7 +11,9 @@
     "desktop": "tauri dev",
     "package": "tauri build --bundles app",
     "test": "tsx --test tests/*.test.ts",
-    "test:ui": "playwright test"
+    "test:ui": "playwright test",
+    "test:sync": "cargo build --locked --release --manifest-path sync-server/Cargo.toml && tsx --test tests/sync/*.test.ts",
+    "pretest:ui": "cargo build --locked --release --manifest-path sync-server/Cargo.toml"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

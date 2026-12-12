@@ -130,3 +130,39 @@ pub async fn import_workspace(app: AppHandle) -> Result<Option<String>, String> 
         Ok(None)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn private_atomic_replacements_and_independent_backup_rotation() {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("workspace.json");
+        atomic_write(&path, b"old").unwrap();
+        atomic_write(&path, b"new").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        archive(&dir, "original", true).unwrap();
+        for _ in 0..22 {
+            archive(&dir, "backup", false).unwrap();
+        }
+        let copies: Vec<_> = fs::read_dir(dir.join("sync-backups"))
+            .unwrap()
+            .flatten()
+            .collect();
+        assert_eq!(copies.len(), 21);
+        assert!(copies
+            .iter()
+            .any(|p| fs::read_to_string(p.path()).unwrap() == "original"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

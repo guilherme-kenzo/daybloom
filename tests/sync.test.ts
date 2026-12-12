@@ -186,3 +186,34 @@ test('1000 randomized independent edit and delete sequences keep every surviving
     assert.ok(equal(merge(r, r, doc).doc, doc))
   }
 })
+
+test('oversized data never creates an unretryable outbox entry', async () => {
+  const data = workspace(),
+    server = crypto.randomUUID()
+  data.tasks[0].notes = 'x'.repeat(8 * 1024 * 1024)
+  let saved = 0
+  const channel: Channel = {
+    server,
+    current: () => ({ data }),
+    request: async (action, body) =>
+      action === 'read'
+        ? { server, accepted: false, head: null }
+        : { head: (body as { id: string }).id },
+    commit: async () => {
+      saved++
+    },
+  }
+  await assert.rejects(synchronize(channel), /8 MiB/)
+  assert.equal(saved, 0)
+  data.tasks[0].notes = 'small'
+  await synchronize(channel)
+  assert.equal(saved, 2)
+})
+
+test('a renamed starter project beats the unedited default when joining', () => {
+  const a = workspace(),
+    b = workspace()
+  a.projects[0].name = 'Studio'
+  assert.equal(merge(undefined, a, b).doc.projects[0].name, 'Studio')
+  assert.equal(merge(undefined, b, a).doc.projects[0].name, 'Studio')
+})

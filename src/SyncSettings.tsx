@@ -33,7 +33,7 @@ export function SyncSettings({ sync }: { sync: SyncStatus }) {
           <small>{connection?.url ?? 'Use your own Daybloom server.'}</small>
         </span>
         <button className="subtle" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
-          {expanded ? 'Close' : connection ? 'Manage' : 'Set up'}
+          {expanded ? 'Collapse' : connection ? 'Manage' : 'Set up'}
         </button>
       </div>
       {sync.error && (
