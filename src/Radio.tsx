@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {Check,ChevronDown,LoaderCircle,Pause,Play,Radio as RadioIcon,SkipBack,SkipForward,Volume1,Volume2,VolumeX} from 'lucide-react'
 import type {Data} from './model'
 const stations=[
-  {name:'Lofi Radio',url:'https://play.streamafrica.net/lofiradio'},
+  {name:'Stream Africa',url:'https://play.streamafrica.net/lofiradio'},
   {name:'FluxFM Chillhop',url:'https://streams.fluxfm.de/Chillhop/mp3-128/streams.fluxfm.de/'},
   {name:'Lofi · laut.fm',url:'https://stream.laut.fm/lofi'},
   {name:'I Love Chillhop',url:'https://streams.ilovemusic.de/iloveradio17.mp3'}

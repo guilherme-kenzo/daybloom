@@ -31,13 +31,13 @@ export function TaskEditor({initial,data,close,save,del}:{initial:Task,data:Data
     <input className="title-input" aria-label="Task title" value={t.title} placeholder="Task title" maxLength={300} required onChange={e=>patch({title:e.target.value})}/>
     <textarea aria-label="Notes" rows={3} placeholder="Add notes…" value={t.notes} maxLength={20000} onChange={e=>patch({notes:e.target.value})}/>
     <div className="fields">
-      <label>Status<select value={t.status} onChange={e=>patch({status:e.target.value as Task['status']})}>
+      <label>Status<select aria-label="Status" value={t.status} onChange={e=>patch({status:e.target.value as Task['status']})}>
         {statuses.map(s=><option key={s} value={s}>{statusNames[s]}</option>)}</select></label>
-      <label>Project<select value={t.project} onChange={e=>patch({project:e.target.value})}><option value="">No project</option>
+      <label>Project<select aria-label="Project" value={t.project} onChange={e=>patch({project:e.target.value})}><option value="">No project</option>
         {data.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       <label>Due date<input type="date" value={t.date} min="0001-01-01" max="9999-12-31" onChange={e=>patch({date:e.target.value,time:e.target.value?t.time:''})}/></label>
       <label>Time<input type="time" disabled={!t.date} value={t.time} onChange={e=>patch({time:e.target.value})}/></label>
-      <label>Priority<select value={t.priority} onChange={e=>patch({priority:+e.target.value})}>{priorities.map((p,i)=><option key={p} value={i}>{p}</option>)}</select></label>
+      <label>Priority<select aria-label="Priority" value={t.priority} onChange={e=>patch({priority:+e.target.value})}>{priorities.map((p,i)=><option key={p} value={i}>{p}</option>)}</select></label>
     </div>
     <div className="actions">
       {existing&&<button type="button" className="text-button danger" onClick={()=>confirm?del():setConfirm(true)}><Trash2 size={15}/>{confirm?'Confirm delete':'Delete'}</button>}

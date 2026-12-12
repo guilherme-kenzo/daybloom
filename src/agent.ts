@@ -40,10 +40,10 @@ export function describe(c:Change,d:Data){
   const t=c.task,old=d.tasks.find(o=>o.id===t.id)
   const details=[
     (!old||old.status!==t.status)&&statusNames[t.status],
-    (!old||old.date!==t.date||old.time!==t.time)&&[t.date||'No date',t.time].join(' '),
+    (!old||old.date!==t.date||old.time!==t.time)&&[t.date||'No date',t.time].filter(Boolean).join(' '),
     (!old||old.project!==t.project)&&(d.projects.find(p=>p.id===t.project)?.name||'No project'),
     (!old||old.priority!==t.priority)&&priorities[t.priority]+' priority',
-    old?.notes!==t.notes&&(t.notes||'Clear notes')
+    (old?.notes??'')!==t.notes&&(t.notes||'Clear notes')
   ].filter(Boolean).join(' · ')
   return [old?'Update':'Create',old&&old.title!==t.title?old.title+' → '+t.title:t.title,details]
 }
