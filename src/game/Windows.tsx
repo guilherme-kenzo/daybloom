@@ -829,7 +829,7 @@ function Contents({ g }: { g: Game }) {
                 key={r.id}
                 icon={<Item id={r.id} size={39} />}
                 title={items[r.id]}
-                detail={req(r.cost)}
+                detail={req(r.cost, w)}
               >
                 <button disabled={!has(w, r.cost)} onClick={() => g.craft(r)}>
                   Make
@@ -855,7 +855,7 @@ function Contents({ g }: { g: Game }) {
               key={i}
               icon={<Item id={[1, 2, 4, 19, 30, 17][i]} />}
               title={u.name}
-              detail={u.effect + ' ' + req(u.cost)}
+              detail={u.effect + ' ' + req(u.cost, w)}
             >
               <button disabled={w.perks.includes(u.name)} onClick={() => g.upgrade(i)}>
                 {w.perks.includes(u.name) ? 'Built' : <Gold n={u.gold} />}

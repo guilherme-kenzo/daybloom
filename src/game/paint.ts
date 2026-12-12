@@ -65,7 +65,6 @@ export class Painter {
   scale = 1
   left = 0
   top = 0
-  time = 0
   nightMap = document.createElement('canvas')
   visible: { t: Thing; x: number; y: number; w: number; h: number }[] = []
   constructor(
@@ -240,7 +239,6 @@ export class Painter {
       night = w.time >= 1080
     const rain = outdoor && weather(w.day) !== 'Clear'
     const season = seasonsOf(w.day)
-    this.time = now
     const s = (this.scale = outdoor
       ? Math.max(28, Math.min(78, Math.max(width / 28, height / 18))) * this.zoom
       : Math.min((height - 75) / g.map.height, (width - 110) / g.map.width))
@@ -380,7 +378,7 @@ export class Painter {
         if (t.kind === 'stove') this.marker(x, y - 5, 'Cook', '#fff4b2')
         continue
       }
-      if (!animal && t.kind !== 'rail' && t.kind !== 'weed')
+      if (t.kind !== 'rail' && t.kind !== 'weed')
         this.visible.unshift({
           t,
           x: x / T,
@@ -476,6 +474,19 @@ export class Painter {
     ])
     if (g.path.length) for (const [x, y] of g.path) oval(c, pos(x), pos(y), 2.6, 2.6, '#fff5cba3')
     draw.sort((a, b) => a[0] - b[0]).forEach((d) => d[1]())
+    if (g.scene === 'fish') {
+      const x = pos(g.fishingAt[0]),
+        y = pos(g.fishingAt[1]) + Math.sin(now / 160) * 2
+      c.beginPath()
+      c.moveTo(px, py - 22)
+      c.quadraticCurveTo((px + x) / 2, Math.min(y, py) - 48, x, y)
+      c.strokeStyle = '#fff7df'
+      c.lineWidth = 1
+      c.stroke()
+      oval(c, x, y + 1, 9, 3, '#cbf9ffac')
+      box(c, x - 3, y - 6, 6, 6, '#da5134')
+      box(c, x - 3, y - 7, 6, 3, '#fffcec')
+    }
     if (g.swing && now - g.swing < 480 && g.lastTool) {
       const phase = (now - g.swing) / 480
       for (let i = 0; i < 10; i++) {

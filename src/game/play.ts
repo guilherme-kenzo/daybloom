@@ -1,4 +1,4 @@
-import { condition, pace, type Farm } from '../farm'
+import { advance, condition, pace, type Farm } from '../farm'
 import {
   Grid,
   arable,
@@ -53,7 +53,8 @@ export function clockText(minutes: number) {
     (h >= 12 && h < 24 ? ' PM' : ' AM')
   )
 }
-export const req = (cost: Cost) => cost.map(([id, n]) => n + ' ' + items[id]).join('  ·  ')
+export const req = (cost: Cost, w: World) =>
+  cost.map(([id, n]) => items[id] + ' ' + w.bag[id] + '/' + n).join('  ·  ')
 const gatherable = ['oak', 'pine', 'apple', 'stump', 'rock', 'ore', 'mushroom', 'bush']
 export class Game {
   f: Farm
@@ -63,16 +64,15 @@ export class Game {
   py: number
   path: XY[] = []
   keys = new Set<string>()
+  pendingUse = false
   target?: Target
   hover?: Target
   selected = 0
   placing = 0
   scene: Scene | null = null
   auto = false
-  info = ''
   person = 0
   giftMode = false
-  lastAction = 0
   lastSave = 0
   lastFrame = 0
   lastUi = 0
@@ -123,12 +123,13 @@ export class Game {
     return clockText(this.w.time)
   }
   get tired() {
-    return this.w.energy < 3
+    return this.w.energy < 5
   }
   rebuild() {
     this.map = new Grid(this.w.room, landscape(this.w, condition(this.f).weeds))
   }
   resetWalk() {
+    this.pendingUse = false
     this.path = []
     this.keys.clear()
     this.target = undefined
@@ -178,8 +179,7 @@ export class Game {
     this.auto = false
     this.placing = 0
     this.selected = tool
-    this.target = undefined
-    this.path = []
+    this.resetWalk()
     this.update(false)
   }
   toggleAuto() {
@@ -219,6 +219,9 @@ export class Game {
       if (t.kind === 'apple' || t.kind === 'oak' || t.kind === 'pine' || t.kind === 'stump')
         return 'Gather timber'
       const label: Partial<Record<Thing['kind'], string>> = {
+        hen: 'Care for hens',
+        cow: 'Care for cows',
+        cat: 'Pet the barn cat',
         ore: 'Mine sun crystal',
         rock: 'Break rock',
         mushroom: 'Pick mushroom',
@@ -288,9 +291,17 @@ export class Game {
       this.reel()
       return
     }
-    if (this.scene || this.moving) return
+    if (this.scene) return
+    if (this.auto) this.resetWalk()
     this.auto = false
-    this.path = []
+    if (this.moving || this.path.length) {
+      // Buffer the interaction while Pip finishes a step or a map route.
+      // A click on an interactive object already includes the action.
+      this.keys.clear()
+      this.pendingUse = !this.target
+      return
+    }
+    this.pendingUse = false
     this.target = undefined
     const { x, y, facing } = this.w
     const front = directions[facing]
@@ -308,7 +319,6 @@ export class Game {
     if (x !== w.x || y !== w.y)
       w.facing = Math.abs(x - w.x) > Math.abs(y - w.y) ? (x > w.x ? 1 : 3) : y > w.y ? 0 : 2
     this.swing = performance.now()
-    this.lastAction = this.swing
     this.lastTool = 0
     this.impact = tile
     const id = key(x, y)
@@ -335,6 +345,17 @@ export class Game {
         case 'well':
           w.water = maxWater(w)
           this.ping('Watering can refilled')
+          return
+        case 'hen':
+        case 'cow':
+          this.show('barn')
+          return
+        case 'cat':
+          if (w.stats.cat !== w.day) {
+            w.stats.cat = w.day
+            gain(w, 32)
+            this.pop(tile, 'A gift from the cat!', 32)
+          } else this.ping('Prrrr…')
           return
         case 'market':
         case 'bakery':
@@ -796,6 +817,18 @@ export class Game {
     if (!route) this.auto = false
     else this.path = route
   }
+  // Preserve the clock and the pack while the window is unattended. Keep the
+  // world reference stable because the controls and the renderer share it.
+  idle(now: number, realTime = Date.now()) {
+    this.lastFrame = now
+    if (realTime - this.f.last < 5000) return
+    const before = condition(this.f).weeds
+    const next = advance(this.f, realTime)
+    Object.assign(this.w, next.world)
+    Object.assign(this.f, next, { world: this.w })
+    if (condition(this.f).weeds !== before) this.rebuild()
+    this.update(true)
+  }
   tick(now: number) {
     const w = this.w
     const dt = Math.min(0.09, (now - (this.lastFrame || now)) * 0.001)
@@ -825,6 +858,10 @@ export class Game {
       const step = (a: number, b: number) => a + Math.sign(b - a) * Math.min(Math.abs(a - b), dt * speed)
       this.px = step(this.px, w.x)
       this.py = step(this.py, w.y)
+      if (!this.moving && !this.path.length && !this.target && !this.keys.size) {
+        this.lastSave = now
+        this.update(true)
+      }
     }
     if (!this.moving) {
       const dir = [...this.keys].at(-1)
@@ -834,6 +871,7 @@ export class Game {
         const [dx, dy] = directions[w.facing]
         step = [w.x + dx, w.y + dy]
       } else if (this.path.length) step = this.path.shift()
+      else if (this.pendingUse) this.keyboardAction()
       else if (this.target) {
         const target = this.target
         this.target = undefined

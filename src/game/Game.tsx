@@ -100,11 +100,19 @@ export function FarmGame({ farm, save, back, radio, motion }: Props) {
       rerender((n) => n + 1)
       if (persist) saveRef.current(structuredClone(g.f))
     }
+    let lastInput = -Infinity
+    const activity = () => {
+      lastInput = performance.now()
+    }
     const loop = (now: number) => {
       if (disconnected) return
-      if (now - t >= 1000 / (g.scene ? 15 : motionRef.current ? 50 : 30)) {
+      if (g.auto || g.keys.size || g.moving || g.path.length) lastInput = now
+      const waiting = !g.scene && now - lastInput > 120000
+      const fps = waiting ? 12 : g.scene ? 15 : motionRef.current ? 50 : 30
+      if (now - t >= 1000 / fps) {
         try {
-          g.tick(now)
+          if (waiting) g.idle(now)
+          else g.tick(now)
           painter.paint(now)
           t = now
         } catch (e) {
@@ -135,6 +143,7 @@ export function FarmGame({ farm, save, back, radio, motion }: Props) {
     }
     const keydown = (e: KeyboardEvent) => {
       if (e.metaKey || e.altKey || e.ctrlKey || e.target instanceof HTMLInputElement) return
+      if (e.target instanceof HTMLElement && e.target.closest('aside') && e.key === ' ') return
       const k = e.key.toLowerCase()
       if (k === 'escape') {
         e.preventDefault()
@@ -159,6 +168,7 @@ export function FarmGame({ farm, save, back, radio, motion }: Props) {
       if (movement[k]) {
         e.preventDefault()
         g.auto = false
+        g.pendingUse = false
         g.target = undefined
         g.path = []
         g.hover = undefined
@@ -211,6 +221,8 @@ export function FarmGame({ farm, save, back, radio, motion }: Props) {
       painter.zoom = Math.min(1.55, Math.max(0.78, painter.zoom - e.deltaY * 0.0015))
       clear()
     }
+    window.addEventListener('pointerdown', activity, true)
+    window.addEventListener('keydown', activity, true)
     surface.addEventListener('pointerdown', click)
     surface.addEventListener('pointermove', hover)
     surface.addEventListener('pointerleave', clear)
@@ -223,6 +235,8 @@ export function FarmGame({ farm, save, back, radio, motion }: Props) {
       disconnected = true
       cancelAnimationFrame(frame)
       void ctx?.close()
+      window.removeEventListener('pointerdown', activity, true)
+      window.removeEventListener('keydown', activity, true)
       surface.removeEventListener('pointerdown', click)
       surface.removeEventListener('pointermove', hover)
       surface.removeEventListener('pointerleave', clear)

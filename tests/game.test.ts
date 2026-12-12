@@ -292,3 +292,30 @@ test('daily gifts, close friends and clean recovery after midnight', () => {
   assert.equal(w.seeds[2], seeds + 2)
   assert.equal(g.scene, 'night')
 })
+
+test('an unattended valley grows in real time without skipping the story or spending inventory', () => {
+  const g = new Game(starter().farm)
+  const world = g.w,
+    stock = world.bag.slice(),
+    start = world.time
+  g.idle(1000000, g.f.last + 1000000)
+  assert.equal(g.w, world)
+  assert.equal(g.f.world, world)
+  assert.equal(world.time, start)
+  assert.equal(world.day, 1)
+  assert.deepEqual(world.bag, stock)
+  assert.ok(ready(world.plots['13,20']))
+  g.tick(1000040)
+  assert.ok(world.time > start && world.time < start + 1)
+})
+
+test('interact pressed during the last step opens the shop on arrival', () => {
+  const g = new Game(starter().farm)
+  g.teleport(0, 39, 15)
+  g.walk([40, 15])
+  g.tick(50)
+  assert.ok(g.moving)
+  g.keyboardAction()
+  for (let i = 1; i <= 6; i++) g.tick(50 + i * 60)
+  assert.equal(g.scene, 'market')
+})
