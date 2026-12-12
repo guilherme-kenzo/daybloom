@@ -1,6 +1,6 @@
 # Daybloom
 
-Daybloom is a local-first desktop planner with a farming RPG running above your tasks. Pip takes care of Starling Farm, visits friends and restores the valley’s night ferry. Your task progress speeds up the adventure.
+Daybloom is a local-first desktop planner with a farming RPG running above your tasks. Pip takes care of Starling Farm, visits friends and restores the valley’s night ferry. Finishing a task brings a little help to the garden.
 
 ## Your planner
 
@@ -35,28 +35,31 @@ The first launch includes a few editable examples. **Settings → Remove example
 
 Starling Valley starts automatically above the list and board. The scene follows Pip around the valley. All gameplay is autonomous, including fishing, meals, travel, gifts, purchases, crafting, sleep and story rewards. The only optional purchases you make are the three farm companions in the journal.
 
-The lower left of the scene shows the current story, activity and speed. Click the season and location in the lower right for a live map. The gold line shows the current trip, the red dot follows Pip and the dotted lines mark the ferry lanes. Open **Farm journal** for the current chapter, backpack, relationships, diary, map, letters and shop. The clock continues while you use the journal, edit tasks, switch views, hide the scene or close the app. On reopening, Daybloom calculates the same actions that would have taken place on screen.
+The lower left of the scene shows the current story and activity. Click the season and location in the lower right for a live map. The gold line shows the current trip, the red dot follows Pip and the dotted lines mark the ferry lanes. Open **Farm journal** for the current chapter, backpack, relationships, diary, map, letters and shop. Pip keeps working while you use the journal, edit tasks, switch views or hide the scene. When the app has been closed or asleep, it catches up on up to 90 minutes of activity. Pip rests for the rest of the break.
 
 - Each season lasts seven game days. Watered crops grow overnight and yield extra in their favorite season. Pip gathers supplies, feeds the animals, trades surplus goods and replenishes seeds.
 - Four neighbors in Bramblewick follow schedules and place orders. Pip builds friendship through visits, deliveries and gifts. Close friends help with supplies, fishing and mining.
 - A key at Starling Farm begins an eight-chapter search for Gran’s night post. Each chapter has an encounter or repair that must happen in person. The five mine floors each hold a separate clue. The trail reaches the glassworks, the observatory and the lighthouse before Lantern Night.
 - The outdoor valley spans 112 × 72 tiles. After the festival Pip packs orders at the market, rides the ferry and delivers each parcel in person. The goods leave the backpack at packing time. Payment arrives after handoff. A save halfway across the sound keeps the cargo and the crossing.
-- Seven connected letters introduce Nell, Iona, Suri and Kit. The first set stays in **Farm journal → Letters**, along with short summaries of completed chapters. Once the last invitation arrives, the families send repeat orders with new stories on the same routes.
+- Seven connected letters introduce Nell, Iona, Suri and Kit. The first set stays in **Farm journal → Letters**, along with short summaries of completed chapters. Afterward, the ferry sets out about once a season. The neighbors build a seed library, stage a play, collect ferry stories and go stargazing. Their letters vary with each round. Look above the original seven letters for the latest four replies.
+- Between trips, Pip visits a neighbor and takes the sketchbook on a walk. **Farm journal → Diary** keeps the latest sketch of each of 24 seasonal birds.
+- Once the wallet has 1,500 coins for supplies and companions, new surplus earnings fund the village garden. Every 12,000 coins pays for a fresh planting along the farm path. Earlier savings stay in the wallet.
 
 ![Pip crossing Lantern Sound on the live map](docs/valley.png)
 
+### What happens when you finish a task
 
-| Event | Effect |
-| --- | --- |
-| Start a task for the first time | 5 XP, 10 energy and +0.25× speed |
-| Finish a task for the first time | 25 XP, 15 coins, 30 energy, 3 seeds and +0.5× speed |
-| Reach 100 more XP | Gain a level |
-| Go two hours without progress | Weeds grow and speed falls to 0.5× |
-| Go a full day without progress | The gate breaks and the farm waits for you |
+![Soft rain on Starling Farm](docs/garden.png)
 
-Speed caps at 4×. Start or complete a fresh task to clear weeds and fix the gate. Reopening a finished task does not earn a second reward.
+Pip moves at a steady pace. Finishing a task for the first time gives the garden 20 minutes of care. A little rain or melting frost waters a thirsty bed. In damp soil a seed may sprout a morning early. If the plants are ready, Pip can find a little extra under the leaves at harvest. The first effect can happen after a minute at the next completed activity. Later effects are at least five minutes apart.
 
-Use **Pause farm** to freeze progress and wear, including while the app is closed. **Hide farm** keeps the simulation running. Click **Show farm** above the planner to bring it back. In Settings, choose **Valley time** for the day and night cycle or pin the lighting to **Daylight** or **Sunset**. Turning off **Animate the farm** keeps the simulation running with still frames.
+Another completion renews the same 20 minutes. Finishing a batch keeps the same strength and duration. Reopening and finishing the same task again leaves the forecast alone. **Undo** restores the previous conditions. The weather badge opens the journal, which explains the current effect.
+
+Pip learns by practicing. Each of the four skills earns one point the first time Pip practices it in a farm day. Pip also gets 2 XP for a night's rest and 3 XP for finishing a chapter. The first level takes 100 XP. Further levels cost 20 XP more each until the cost settles at 400 XP. A farm day usually lasts about an hour and varies with the journey.
+
+A few weeds can appear after two quiet days. After a week the gate can come loose. Pip keeps working and handles repairs by the next farm morning. Starting or finishing a new task also tidies the garden. No crops or progress are lost.
+
+Use **Pause farm** to freeze the farm and the current spell of good weather, including while the app is closed. **Hide farm** keeps the simulation running. Click **Show farm** above the planner to bring it back. In Settings, choose **Valley time** for the day and night cycle or pin the lighting to **Daylight** or **Sunset**. Turning off **Animate the farm** keeps the simulation running with still frames.
 
 ## Ask Pip
 
@@ -71,7 +74,7 @@ Try “Move unfinished Personal tasks to Saturday and set Saturday's goal to Get
 
 ## Storage and radio
 
-On macOS the desktop workspace lives in `~/Library/Application Support/com.daybloom.desktop/workspace.json`. Saves replace the file atomically and retain one previous copy, `workspace.previous.json`. The game saves completed activities with the workspace and reconstructs travel from elapsed time. Version 0.5 opens earlier workspaces and continues the existing farm. A farm that has already celebrated Lantern Night keeps its earnings and shipment count and starts with Nell’s first letter. The first load of an older save replans the unfinished action from the last completed tile. Export a dated backup before making a large change. Treat backups as private plaintext files. A failed load leaves the original untouched and allows you to choose a backup.
+On macOS the desktop workspace lives in `~/Library/Application Support/com.daybloom.desktop/workspace.json`. Saves replace the file atomically and retain one previous copy, `workspace.previous.json`. The game saves completed activities with the workspace and reconstructs travel from elapsed time. Version 0.6 preserves prior levels, progress within the level, savings, companions and deliveries. The old speed multiplier expires on upgrade. A parcel already on the ferry keeps its original address. Export a dated backup before making a large change. Treat backups as private plaintext files. A failed load leaves the original untouched and allows you to choose a backup.
 
 Tasks, goals and the simulation work offline. The four radio streams and Codex require connectivity. Radio starts only when you press play. [FluxFM ChillHop](https://www.fluxfm.de/chillhop) is the default and describes its selection as handpicked. Other choices include [I Love Chillhop](https://ilovemusic.de/ilovechillhop), [laut.fm Lofi](https://laut.fm/lofi) and Stream Africa. Broadcasters control availability and track selection. Track provenance is not independently verified.
 
@@ -95,8 +98,11 @@ npm run build
 npm test
 npx playwright install chromium webkit
 npm run test:ui
+npx tsx scripts/soak.ts
 cargo clippy --manifest-path src-tauri/Cargo.toml --release --all-targets -- -D warnings
 ```
+
+The five-year simulation in `scripts/soak.ts` exercises the production clock across 10,040 hours of sessions, including batches, quiet days, weekends, long breaks, automatic trips and daily save reloads. It uses sample data in memory.
 
 Optional live integration tests use your signed-in subscription with sample tasks. One also enables your configured MCP tools and requests a read-only shell command.
 
