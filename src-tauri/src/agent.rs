@@ -61,6 +61,10 @@ fn run(root: PathBuf, context: String, profile: Profile) -> Result<String, Strin
     pip::configure(&mut cmd, profile)?;
     if let Ok(model) = env::var("DAYBLOOM_CODEX_MODEL") {
         cmd.arg("--model").arg(model);
+    } else if profile.enabled {
+        // Keep this local to Pip. The CLI default stalled when discovering
+        // local servers and Calendar together during integration testing.
+        cmd.args(["--model", "gpt-6.1-sol"]);
     }
     let mut child = cmd
         .arg("-")
