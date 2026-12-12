@@ -2,6 +2,7 @@ import { newWorld, worldSchema } from './game/state'
 import { Routine } from './game/autoplay'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { z } from 'zod'
+import { defaultStation, presets, streamUrl } from './stations'
 import { starter, statuses, type Data } from './model'
 export const desktop = isTauri()
 const key = 'daybloom.v1'
@@ -16,7 +17,15 @@ export const schema = z.object({
   scene: z.enum(['auto', 'day', 'sunset']),
   motion: z.boolean(),
   board: z.boolean(),
-  station: whole.max(3),
+  station: whole,
+  customStations: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1),
+        url: z.string().refine((value) => !!streamUrl(value)),
+      }),
+    )
+    .default([]),
   volume: z.number().min(0).max(1),
   sampleGoal: z.iso.date().optional(),
   projects: z.array(
@@ -61,6 +70,8 @@ export function decode(raw: string): Data {
   const result = schema.safeParse(JSON.parse(raw))
   if (!result.success) throw new Error('This file is not a valid Daybloom backup.')
   const { farm, ...workspace } = result.data
+  if (workspace.station >= presets.length + workspace.customStations.length)
+    workspace.station = defaultStation
   const world = farm.world ?? newWorld()
   // Preserve earlier saves. Start the automatic routine at the current room.
   if (!farm.world || world.stats.shift === undefined) {

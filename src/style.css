@@ -303,6 +303,7 @@ kbd {
   box-shadow: 0 0 6px #83dd9c40;
 }
 .station {
+  max-width: 100%;
   margin-top: auto;
   font-weight: 650;
   font-size: 14px;
@@ -375,14 +376,72 @@ kbd {
   border-radius: 10px;
 }
 .station-list {
-  bottom: 66%;
-  width: 96%;
+  bottom: calc(100% - 5px);
+  width: 100%;
+}
+.station-options {
+  overflow-y: auto;
+  max-height: min(40vh, 288px);
+  overscroll-behavior: contain;
+}
+.station-row {
+  display: flex;
+  align-items: center;
 }
 .station-list button {
+  min-width: 0;
   justify-content: space-between;
   padding: 10px 9px;
   font-size: 12px;
   width: 100%;
+}
+.station-list button:focus-visible {
+  outline-offset: -2px;
+}
+.station-list button[aria-current] {
+  color: #ddd0ff;
+  background: var(--accent-soft);
+}
+.station-row span,
+.station span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.station-list .edit-station {
+  width: 30px;
+  flex-shrink: 0;
+  color: #c9c4d8;
+}
+.station-list .add-station {
+  margin-top: 5px;
+  box-shadow: 0 -1px var(--border);
+  justify-content: flex-start;
+  color: #d2bdff;
+  font-weight: 600;
+}
+.station-dialog form {
+  gap: 8px;
+}
+.station-dialog label {
+  font-weight: 560;
+  font-size: 13px;
+}
+.station-dialog label span {
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 4px;
+  font-size: 12px;
+}
+.station-dialog #stream-hint {
+  margin: 0 0 9px;
+  font-size: 12px;
+}
+.station-dialog [aria-invalid='true'] {
+  border-color: #ff9c9e;
+}
+.radio.failed .radio-label {
+  color: #ffdfcd;
 }
 .station-list button:hover,
 .results button:hover,
@@ -1332,7 +1391,7 @@ dialog.assistant {
     margin-bottom: 5px;
     padding: 8px 13px;
   }
-  .radio-label {
+  .radio:not(.failed) .radio-label {
     display: none;
   }
   .transport {

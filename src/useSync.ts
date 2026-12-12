@@ -50,6 +50,7 @@ export function useSync(data: Data, initial: unknown, blocked: boolean, install:
     data.scene,
     data.motion,
     data.station,
+    data.customStations,
     data.volume,
     farm.paused,
     farm.turn,

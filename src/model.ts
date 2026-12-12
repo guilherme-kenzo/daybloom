@@ -1,4 +1,5 @@
 import { advance, newFarm, reward, type Farm } from './farm'
+import { defaultStation, type Station } from './stations'
 
 export const statuses = ['todo', 'doing', 'done'] as const
 export type Status = (typeof statuses)[number]
@@ -29,6 +30,7 @@ export type Data = {
   scene: 'auto' | 'day' | 'sunset'
   motion: boolean
   station: number
+  customStations: Station[]
   volume: number
   board: boolean
   sampleGoal?: string
@@ -97,7 +99,8 @@ export function starter(now = Date.now()): Data {
     farm,
     scene: 'auto',
     motion: true,
-    station: 1,
+    station: defaultStation,
+    customStations: [],
     volume: 0.4,
     board: false,
     tasks: [
