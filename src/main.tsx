@@ -45,6 +45,8 @@ import { Goal, TaskList } from './Tasks'
 import { Radio } from './Radio'
 import { GoalEditor, Modal, ProjectEditor, SearchTasks, Settings, TaskEditor } from './Dialogs'
 import { Assistant } from './Assistant'
+import { FarmGame } from './game/Game'
+import { Gamepad2 } from 'lucide-react'
 
 type Panel = 'settings' | 'search' | 'assistant' | 'journal' | 'goal' | Task | Project | null
 const nav = [
@@ -64,7 +66,18 @@ function App({ initial }: { initial: Data }) {
   const [view, setView] = useState('today')
   const [panel, open] = useState<Panel>(null)
   const [sidebar, toggle] = useState(true)
-  const [expanded, expand] = useState(false)
+  const [expanded, expand] = useState(()=>localStorage.getItem('daybloom.start')!=='planner')
+  const [radioOpen,setRadioOpen]=useState(false)
+  function play(){
+    notify(null)
+    toggle(true)
+    patch({farm:advance(data.farm,Date.now())})
+    expand(true)
+  }
+  useEffect(()=>{
+    localStorage.setItem('daybloom.start',expanded?'valley':'planner')
+    if(!expanded)setRadioOpen(false)
+  },[expanded])
   const [hidden, hide] = useState(false)
   const [filter, setFilter] = useState(false)
   const [priority, pickPriority] = useState(-1)
@@ -176,6 +189,7 @@ function App({ initial }: { initial: Data }) {
     patch({ farm: next })
   }
   useEffect(() => {
+    if(expanded)return
     // Walking is rendered by the farm itself. Wake the planner only on a new
     // activity, a clock change or a change in farm condition.
     const tick = () =>
@@ -197,7 +211,7 @@ function App({ initial }: { initial: Data }) {
       clearInterval(timer)
       window.removeEventListener('focus', tick)
     }
-  }, [])
+  }, [expanded])
   useEffect(() => {
     void persist(data)
       .then(() => error(''))
@@ -214,6 +228,7 @@ function App({ initial }: { initial: Data }) {
     farm.paused,
     farm.turn,
     farm.upgrades,
+    farm.world,
   ])
   useEffect(() => {
     if (!toast) return
@@ -227,7 +242,7 @@ function App({ initial }: { initial: Data }) {
   }, [bonus])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (panel) return
+      if (panel||expanded) return
       if (e.key === 'Escape') {
         expand(false)
         setFilter(false)
@@ -258,7 +273,7 @@ function App({ initial }: { initial: Data }) {
           ? 'Edit project'
           : 'New project'
   return (
-    <div className={'app ' + (!sidebar ? 'compact ' : '') + (expanded ? 'focus' : '')}>
+    <div className={'app ' + (!sidebar ? 'compact ' : '') + (expanded ? 'focus'+(radioOpen?' radio-open':'') : '')}>
       <aside>
         <div className="brand">
           <Pixel name="sprout" size={36} />
@@ -323,6 +338,7 @@ function App({ initial }: { initial: Data }) {
             </div>
           ))}
           <div className="separator" />
+          <button className="nav-item play-game" title="Play valley" onClick={play}><Gamepad2/><span>Play valley</span></button>
           <button className="nav-item" title="Farm journal" onClick={() => open('journal')}>
             <BookOpen />
             <span>Farm journal</span>
@@ -337,22 +353,19 @@ function App({ initial }: { initial: Data }) {
         </div>
       </aside>
       <main>
-        {!hidden && (
+        {!hidden && !expanded && (
           <FarmView
             data={data}
             expanded={expanded}
             collapse={() => hide(true)}
-            expand={() => expand(!expanded)}
+            expand={play}
             pause={() => patch({ farm: { ...advance(farm, Date.now()), paused: !farm.paused } })}
             journal={() => open('journal')}
             bonus={bonus}
           />
         )}
         {expanded ? (
-          <div className="focus-log">
-            <h2>Farm journal</h2>
-            <Journal farm={farm} buy={buy} />
-          </div>
+          <FarmGame farm={farm} save={farm=>patch({farm})} back={()=>expand(false)} motion={data.motion} radio={()=>setRadioOpen(t=>!t)}/>
         ) : (
           <section className="workspace" ref={scroller}>
             <div className="page-head">

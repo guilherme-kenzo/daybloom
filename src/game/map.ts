@@ -78,12 +78,15 @@ export function outdoors(){
  return all
 }
 const exterior=outdoors()
-const house=[thing('exit',8,11),thing('bed',13,4),thing('stove',3,3),thing('bench',8,3),thing('table',6,7),thing('chest',2,6)]
+const house=[thing('exit',8,11),thing('bed',13,4),thing('stove',3,3),thing('bench',8,3),thing('table',6,7),thing('chest',1,6)]
 const caves=Array.from({length:5},(_,i)=>{
  const list=[thing('exit',12,16),thing('ladder',12,2),thing('chest',19,5)]
- for(let y=3;y<16;y+=2)for(let x=3;x<23;x+=2){
-   if(x===19&&y===5||hash(x,y,i)<.32||x>9&&x<15&&y>12)continue
-   list.push(thing(hash(x,y,i+5)<.35?'ore':'rock',x,y,i))
+ for(let y=3;y<16;y++)for(let x=3;x<22;x++){
+   if(x===12||Math.abs(x-19)+Math.abs(y-5)<=1||x>9&&x<15&&y>12)continue
+   const ridge=[y===7,x===7||x===17,x===y+3,Math.abs(12-x)===7||y===11,Math.floor(Math.hypot(x-12,y-9))===5][i]
+   if(hash(x,y,i)>(ridge?.68:.094))continue
+   if(list.some(t=>Math.hypot(t.x-x,t.y-y)<=1)&&!ridge)continue
+   list.push(thing(hash(x,y,i+5)<.28+i*.05?'ore':'rock',x,y,i))
  }
  for(const t of list)t.id='f'+(i+1)+'-'+t.id
  return list
@@ -101,7 +104,7 @@ export function townsfolk(w:World){
  if(w.room)return []
  const shift=w.time<720?0:w.time<1050?1:2
  const paths:XY[][]=[
- [[38,16],[41,19],[38,15]],[[48,16],[46,18],[51,16]],[[36,17],[38,24],[42,33]],[[45,8],[46,14],[47,25]]]
+ [[38,16],[41,19],[38,15]],[[48,16],[46,18],[51,16]],[[37,16],[38,24],[42,33]],[[45,8],[46,14],[47,25]]]
  if(w.completedDay===w.day)return [39,40,46,47].map((x,i)=>thing('villager',x,32,i))
  return paths.map((p,i)=>thing('villager',...p[shift],i))
 }
@@ -117,8 +120,9 @@ export function footprint(t:Thing){
  switch(t.kind){
   case 'house':case 'market':case 'barn':case 'bakery':return [2,3]
   case 'mill':case 'mine':return [2,2]
-  case 'bed':return [0,1]
-  case 'bench':case 'table':case 'beacon':return [1,1]
+  case 'stove':case 'bed':return [1,1]
+  case 'bench':return [2,1]
+  case 'table':case 'beacon':return [1,1]
   default:return [0,0]
  }
 }
