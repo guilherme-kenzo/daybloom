@@ -111,7 +111,7 @@ export function townsfolk(w:World){
 export function animals(w:World,perks:string[]){
  if(w.room)return []
  const list:Thing[]=[]
- for(let i=0;i<w.hens;i++)list.push(thing('hen',21+i,15,i))
+ for(let i=0;i<w.hens;i++)list.push(thing('hen',22+i*.78,15,i))
  for(let i=0;i<w.cows;i++)list.push(thing('cow',22+i*1.25,16,i))
  if(perks.includes('cat'))list.push(thing('cat',11,16))
  return list

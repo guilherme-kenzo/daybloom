@@ -1,6 +1,12 @@
-export type Sheet='people'|'items'|'buildings'|'nature'|'room'|'mine'
+export type Sheet='people'|'items'|'buildings'|'nature'|'room'|'mine'|'harbor'
 export type Box=[number,number,number,number]
 export const sheets:Record<Sheet,{size:[number,number],boxes:Box[]}>={
+ harbor:{size:[1254,1254],boxes:[
+ [77,35,150,250],[315,22,314,261],[663,48,237,238],[928,32,326,260],
+ [27,339,252,262],[338,337,266,250],[654,336,255,250],[951,324,296,284],
+ [20,638,271,281],[293,653,345,254],[657,630,246,305],[950,631,295,296],
+ [0,938,316,304],[317,937,319,306],[637,938,288,306],[926,934,328,310]
+ ]},
  room:{size:[1448,1086],boxes:[[0,0,1448,1086]]},
  mine:{size:[1448,1086],boxes:[[0,0,1448,1086]]},
  buildings:{size:[1536,1024],boxes:[[28,9,452,478],[531,12,456,456],[1030,34,486,438],[10,536,477,466],[578,517,368,489],[1017,535,508,465]]},
@@ -14,12 +20,10 @@ export const sheets:Record<Sheet,{size:[number,number],boxes:Box[]}>={
  [0,990,225,245],[228,1005,262,229],[493,1001,256,232],[761,1039,205,187],[970,989,284,245]
  ]}
 }
-export const iconIndex=(i:number)=>i<25?i:[15,13,16,1,29,17,12,32,33,16][i-25]??23
 export function sprite(i:number):[Sheet,number]{
  if(i===29)return ['nature',10]
- if(i===32)return ['nature',6]
- if(i===33)return ['nature',7]
- return ['items',iconIndex(i)]
+ if(i>=25)return ['harbor',i>29?i-26:i-25]
+ return ['items',i]
 }
 export function iconStyle(sheet:Sheet,index:number){
  const {size:[w,h],boxes}=sheets[sheet]

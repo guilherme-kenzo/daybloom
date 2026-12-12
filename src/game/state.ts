@@ -20,6 +20,15 @@ export const seasons=['Spring','Summer','Autumn','Winter']
 export const skills=['Growing','Gathering','Angling','Artisan']
 export const tools=['Interact','Hoe','Water','Seeds','Axe','Pickaxe','Fish']
 export const icons=[23,0,1,18,2,3,4]
+export const toolHints=['Interact','Hoe · clear tilled soil','Water · refill at any bank','Seeds · plant a row','Axe · save 2 energy','Pickaxe · save 2 energy','Fish · cast farther']
+export const favors=['Two free seeds every morning','A fresh loaf every morning','A larger target when fishing','One extra crystal per vein']
+export const closeFriends=(w:World,i:number)=>w.bonds[i]>=10
+export const cargo:{name:string;destination:string;cost:Cost;gold:number;story:string}[]=[
+ {name:'The orchard route',destination:'Rosebank',cost:[[5,6],[7,4],[17,1]],gold:600,story:'The orchard school would love a picnic basket for its first outing.'},
+ {name:'A winter pantry',destination:'Fir Hollow',cost:[[16,3],[27,2],[9,2]],gold:850,story:'The lighthouse keepers are stocking their pantry before the next storm.'},
+ {name:'A constellation',destination:'Tidepool Bay',cost:[[33,1],[26,3],[12,4]],gold:1200,story:'The coastal guild is making a stained glass map of the night sky.'},
+ {name:'An evening feast',destination:'Bramblewick',cost:[[34,2],[30,2],[32,4]],gold:1400,story:'The village is hosting a supper for friends from both shores.'},
+]
 export const seasonsOf=(day:number)=>Math.floor((day-1)/7)%4
 export const weather=(day:number)=> day%5===3||day%7===6 ? (seasonsOf(day)===3?'Snow':'Rain'):'Clear'
 export const key=(x:number,y:number)=>x+','+y
@@ -92,11 +101,13 @@ export function nextDay(w:World,late=false){
  grow(w)
  for(const [k,end] of Object.entries(w.depletion))if(end<=w.day)delete w.depletion[k]
  if(w.perks.includes('Apiary'))gain(w,30)
+ if(closeFriends(w,0))w.seeds[w.day%5]+=2
+ if(closeFriends(w,1))gain(w,16)
  record(w,late?'Pip came home after midnight.':'A new morning at Starling Farm.')
 }
 export const people=[
  {name:'Bea',job:'Seed keeper',likes:7,lines:['My grandmother planted the first cherry by the river. I still save her seeds in blue envelopes.','Water your beds before bed. Rain takes care of every plot outdoors.','I found the pattern for the lantern glass in Grandma’s seed book. Little stars, all in a row.'],orders:[[5,4],[6,3],[7,4]]},
- {name:'Maple',job:'Baker',likes:30,lines:['I open the oven before dawn. Follow the cinnamon up the path and you’ll find me.','Two sheaves of wheat make a loaf. You can use the stove in your cottage.','The night we light the beacon, I’m baking a cake big enough for both banks.'],orders:[[3+5,3],[15,2],[17,2]]},
+ {name:'Maple',job:'Baker',likes:30,lines:['I open the oven before dawn. Follow the cinnamon up the path and you’ll find me.','Two sheaves of wheat make a loaf. You can use the stove in your cottage.','The night we light the beacon, I’m baking a cake big enough for both banks.'],orders:[[8,3],[15,2],[17,2]]},
  {name:'Ollie',job:'Ferryman',likes:16,lines:['The old river route used to sparkle all the way home. Now it’s dark past the last bend.','I fish below the western pier. Moon carp bite around sundown and on rainy days.','I’ve kept my boat ready. Once that lantern shines, we can run the night crossing again.'],orders:[[13,2],[26,1],[33,1]]},
  {name:'Finch',job:'Crystal smith',likes:12,lines:['The lens above the river cracked in a storm. The five shards fell into the old mine.','Break three rocks to uncover the next ladder. Check the gilded chest on every floor.','A crystal remembers sunlight even underground. That’s how our beacon keeps burning.'],orders:[[11,5],[12,3],[10,12]]},
 ]

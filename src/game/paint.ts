@@ -1,7 +1,7 @@
 import {sheets,sprite,type Sheet} from './art'
 import {box,oval,terrain,T} from './terrain'
 import {animals,ground,hash,type Thing,type XY,type Kind} from './map'
-import {point,ready,crops,seasonsOf,weather} from './state'
+import {point,ready,crops,icons,seasonsOf,weather} from './state'
 import type {Game,Target} from './play'
 
 type Draw=[number,()=>void]
@@ -9,7 +9,7 @@ const sprites:Partial<Record<Kind,[Sheet,number,number,number]>>={
  house:['buildings',0,5.85,6.1],barn:['buildings',1,5.4,5.38],market:['buildings',2,5.65,5.18],bakery:['buildings',3,5.45,5.22],mill:['buildings',4,4.65,6.2],mine:['buildings',5,5.55,4.95],
  oak:['nature',0,3.7,3.5],pine:['nature',1,2.98,4.05],apple:['nature',2,3.35,3.2],cherry:['nature',3,3.87,3.62],bush:['nature',4,1.3,1],rock:['nature',5,1.12,.94],stump:['nature',6,1.35,1],ore:['nature',7,1.4,1.3],
  well:['nature',8,1.8,1.9],sign:['nature',9,1.12,1.38],lamp:['nature',10,.98,1.72],chest:['nature',11,1.25,1],
- hen:['items',20,.78,.79],cow:['items',21,1.33,1.1],cat:['items',22,.96,.87],mushroom:['nature',6,.72,.55],sprinkler:['items',1,.9,.87],
+ hen:['items',20,.78,.79],cow:['items',21,1.33,1.1],cat:['items',22,.96,.87],mushroom:['harbor',6,.66,.62],sprinkler:['harbor',3,1.3,1.1],
 }
 const textures={} as Record<Sheet,HTMLImageElement>
 const cache=new Map<number,HTMLCanvasElement>()
@@ -41,6 +41,7 @@ export class Painter{
  left=0
  top=0
  time=0
+ nightMap=document.createElement('canvas')
  visible:{t:Thing,x:number,y:number,w:number,h:number}[]=[]
  constructor(public canvas:HTMLCanvasElement,public game:Game){this.c=canvas.getContext('2d',{alpha:false})!}
  pick(e:PointerEvent):Target{
@@ -91,6 +92,38 @@ export class Painter{
  marker(x:number,y:number,label:string,col:string){
    const c=this.c;c.font='900 13px sans-serif';c.textAlign='center';c.lineWidth=3;c.strokeStyle='#4a2531';c.strokeText(label,x,y);c.fillStyle=col;c.fillText(label,x,y)
  }
+ landing(now:number,night:boolean){
+   const c=this.c,w=this.game.w,festival=w.completedDay===w.day
+   const u=now/1000
+   // The ferry comes to the cove at Lantern Landing once the route reopens.
+   const x=(51+5.1*Math.cos(u*.21))*T,y=38.3*T+Math.sin(u*1.9)*3
+   oval(c,x,y,44,9,'#14234372')
+   for(let i=0;i<8;i++){
+     box(c,x-34+Math.cos(u+i)*9,y+4+i*4,46-i*3,2,night?'#ffd17c87':'#97e5d579')
+   }
+   this.draw('harbor',9,x,y,102,70,Math.sin(u*.21)<0)
+   if(night){this.glow(x-36,y-42,36);this.glow(x+37,y-42,36)}
+   if(!festival)return
+   for(let i=0;i<25;i++){
+     const t=(u*.068+hash(i,13))%1
+     const lx=(33+hash(i,81)*21)*T+Math.sin(u+i)*6,ly=(36-13*t)*T
+     const size=13+hash(i,15)*13
+     c.globalAlpha=Math.min(1,t*6,(1-t)*6)
+     this.glow(lx,ly-size*.5,size*1.8,'#ff8e38ae')
+     this.draw('harbor',10,lx,ly,size*.77,size)
+     c.globalAlpha=1
+   }
+   for(let i=0;i<3;i++){
+     const cycle=u*.38+i/3,t=cycle%1
+     const a=(36+hash(Math.floor(cycle),i)*15)*T,b=(24+hash(i,Math.floor(cycle))*4)*T
+     c.globalAlpha=(1-t)**2
+     for(let k=0;k<28;k++){
+       const angle=k*Math.PI/14,r=(80+15*(k%2))*Math.sqrt(t)
+       box(c,a+Math.cos(angle)*r,b+Math.sin(angle)*r+32*t*t,3,3,['#ffce55','#ffa4dd','#c9fff1'][i])
+     }
+     c.globalAlpha=1
+   }
+ }
  paint(now:number){
    const c=this.c,g=this.game,w=g.w,canvas=this.canvas
    const width=canvas.clientWidth,height=canvas.clientHeight,dpr=Math.min(devicePixelRatio,2)
@@ -99,8 +132,9 @@ export class Painter{
      canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr)
    }
    const base=floorOf(g)
-   const outdoor=w.room===0,home=w.room===6,night=w.time>1080||w.time<400
+   const outdoor=w.room===0,home=w.room===6,night=w.time>=1080
    const rain=outdoor&&weather(w.day)!=='Clear'
+   const season=seasonsOf(w.day)
    this.time=now
    const s=this.scale=outdoor?Math.max(28,Math.min(78,Math.max(width/28,height/18)))*this.zoom:Math.min((height-75)/g.map.height,(width-110)/g.map.width)
    const W=width/s,H=height/s
@@ -171,6 +205,12 @@ export class Painter{
      const x=pos(t.x)+(animal?Math.sin(now*.00086+n*17)*13:0)
      const y=pos(t.y)+(t.kind==='rail'?4:12)+(animal?Math.sin(now*.001+n*17)*4:0)
      const spec:typeof sprites[Kind]=npc?['people',12+t.variant,37/T,45/T]:sprites[t.kind]
+     let specSeason:number|undefined
+     if(season===3){
+       if(t.kind==='pine')specSeason=14
+       else if(t.kind==='oak'||t.kind==='cherry'||t.kind==='apple')specSeason=13
+     }else if(season===2&&(t.kind==='oak'||t.kind==='cherry'))specSeason=12
+     else if(season===1&&t.kind==='cherry')specSeason=15
      const wide=spec?spec[2]*T:28,high=spec?spec[3]*T:31
      if(home){
        const bw=t.kind==='bench'?4.4:2.3
@@ -182,10 +222,13 @@ export class Painter{
        if(t.kind==='stove')this.marker(x,y-5,'Cook','#fff4b2')
        continue
      }
-     if(!animal&&t.kind!=='rail'&&t.kind!=='weed')this.visible.unshift({t,x:x/T,y:y/T,w:wide/T,h:high/T})
-     if(t.kind==='lamp'||t.kind==='stove'||t.kind==='beacon'&&w.stats.lit)lights.push([x+6,y-28])
+     if(!animal&&t.kind!=='rail'&&t.kind!=='weed')this.visible.unshift({t,x:x/T,y:y/T,w:t.kind==='beacon'?2.7:wide/T,h:t.kind==='beacon'?3.5:high/T})
+     if(t.kind==='lamp'||t.kind==='stove')lights.push([x+6,y-28])
+     if(t.kind==='beacon'&&w.stats.lit)lights.push([x+13,y-67])
      if(t.kind==='ore')lights.push([x,y-15])
-     if(t.kind==='house'||t.kind==='bakery'||t.kind==='market')lights.push([x,y-27])
+     if(t.kind==='house')lights.push([x-51,y-44],[x+51,y-44],[x,y-124],[x,y-8])
+     if(t.kind==='barn')lights.push([x,y-68],[x-50,y-46],[x+51,y-46])
+     if(t.kind==='bakery'||t.kind==='market'||t.kind==='mill')lights.push([x,y-27],[x-46,y-52],[x+51,y-52])
      draw.push([t.y+(animal?.35:0),()=>{
        if(!spec){this.furniture(t,x,y);return}
        const a=npc?37:wide,b=npc?45:high
@@ -194,7 +237,8 @@ export class Painter{
        if(obstruct)c.globalAlpha=.46
        const shift=npc||animal?Math.floor(Math.sin(now*.004+t.x*5)*1.2):0
        if(t.kind==='chest'&&w.room<6&&w.stats['chest'+w.room])c.globalAlpha=.34
-       this.draw(spec[0],spec[1],x,y+shift,a,b,animal&&Math.cos(now*.00086+n*17)<0)
+       if(specSeason!==undefined)this.draw('harbor',specSeason,x,y,a,b)
+       else this.draw(spec[0],spec[1],x,y+shift,a,b,animal&&Math.cos(now*.00086+n*17)<0)
        c.globalAlpha=1
        if(npc&&w.talked[t.variant]!==w.day)this.marker(x,y-53+Math.sin(now*.003)*2,'!','#ffde65')
        if(t.kind==='house'||t.kind==='bakery'){
@@ -212,10 +256,23 @@ export class Painter{
      const swing=now-g.swing<280&&g.swing>0
      oval(c,px,py-1,15,5,'#30213566')
      this.draw('people',frame,px,py+(swing?3:moving?Math.floor(Math.sin(now*.014)*2):Math.round(Math.sin(now*.003))),43,51,face===3)
-     if(swing&&g.selected) this.draw('items',[23,0,1,18,2,3,4][g.selected],px+(face===3?-16:16),py-6,22,22,face===3)
+     if(swing&&g.lastTool){
+        const phase=(now-g.swing)/280,dir=face===3?-1:1
+        c.save();c.translate(px+dir*13,py-9);c.rotate(dir*(phase*2.4-1.2))
+        this.draw('items',icons[g.lastTool],0,0,26,26,face===3)
+        c.restore()
+     }
    }])
    if(g.path.length)for(const [x,y] of g.path)oval(c,pos(x),pos(y),2.6,2.6,'#fff5cba3')
    draw.sort((a,b)=>a[0]-b[0]).forEach(d=>d[1]())
+   if(g.swing&&now-g.swing<480&&g.lastTool){
+     const phase=(now-g.swing)/480
+     for(let i=0;i<10;i++){
+       const x=pos(g.impact[0])+Math.cos(i*7)*phase*23
+       const y=pos(g.impact[1])-Math.sin(phase*Math.PI)*(12+i)+phase*7
+       box(c,x,y,3-phase*2,4-phase*3,g.lastTool===2||g.lastTool===6?'#8eeaff':i%2?'#fff5aa':'#ffad5e')
+     }
+   }
    const hover=g.target||g.hover
    if(hover&&!g.scene){
      const [x,y]=hover.tile
@@ -223,14 +280,41 @@ export class Painter{
      box(c,pos(x)-14,pos(y)-14,28,28,'#ffe08233')
    }
    if(outdoor&&(night||rain||w.time>970)){
-     const tint=Math.min(.55,Math.max(0,(w.time-1030)/320))
-     box(c,x0*T-2,y0*T-2,W*T+5,H*T+5,rain?'#3d4b8033':'#ff8b431e')
-     if(night)box(c,x0*T-2,y0*T-2,W*T+5,H*T+5,'rgba(42,30,92,'+Math.max(.18,tint)+')')
+     const tint=Math.min(.92,Math.max(0,(w.time-1020)/170))
+     c.save()
+     c.globalCompositeOperation='multiply'
+     if(rain)box(c,x0*T-2,y0*T-2,W*T+5,H*T+5,'#8aa6dd80')
+     if(w.time>970&&w.time<1200)box(c,x0*T-2,y0*T-2,W*T+5,H*T+5,'rgba(255,155,99,'+Math.sin((w.time-970)/230*Math.PI)*.55+')')
+     if(tint){
+       const mask=this.nightMap,m=mask.getContext('2d')!
+       const width=Math.ceil(W*T)+4,height=Math.ceil(H*T)+4
+       if(mask.width!==width||mask.height!==height){mask.width=width;mask.height=height}
+       const dx=Math.floor(x0*T)-2,dy=Math.floor(y0*T)-2
+       box(m,0,0,width,height,'#4959b4')
+       const light=(x:number,y:number,size:number,core:string)=>{
+         const a=x-dx,b=y-dy
+         const halo=m.createRadialGradient(a,b,4,a,b,size)
+         halo.addColorStop(0,core);halo.addColorStop(.32,'#ffbd7abe');halo.addColorStop(1,'#ffc98a00')
+         m.fillStyle=halo;m.fillRect(a-size,b-size,size*2,size*2)
+       }
+       for(const [a,b] of lights)light(a,b,95,'#fff6bc')
+       if(w.completedDay===w.day)light(43*T,32*T,238,'#fffcde')
+       light(px,py-14,108,'#fff4e4')
+       c.globalAlpha=tint;c.drawImage(mask,dx,dy)
+     }
+     c.restore()
+     if(tint)box(c,x0*T-2,y0*T-2,W*T+5,H*T+5,'rgba(38,25,100,'+tint*.12+')')
    }
    if(night||!outdoor){
-     for(const [x,y] of lights)this.glow(x,y,night?62:38)
-     this.glow(px,py-12,72,'#ffe89548')
+     c.save();c.globalCompositeOperation='screen'
+     for(const [x,y] of lights){
+       this.glow(x,y,night&&outdoor?42:38,night&&outdoor?'#ff983b75':'#56cfd56e')
+       if(night&&outdoor)this.glow(x,y,11,'#ffdf91c0')
+     }
+     if(w.mine)this.glow(px,py-12,74,'#ffc56540')
+     c.restore()
    }
+   if(outdoor&&w.stats.lit&&inside(43,32))this.landing(now,night)
    if(outdoor){
      const snow=weather(w.day)==='Snow'
      for(let i=0;i<(rain?200:35);i++){

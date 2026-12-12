@@ -224,3 +224,65 @@ test('complete the entire quest line through normal routes, trades, crafting and
   assert.equal(restored.w.chapter, 8)
   assert.ok(restored.w.stats.lit)
 })
+
+test('equipped tools save energy, sow rows, and extend casting range', () => {
+ const g = new Game(starter().farm)
+ g.teleport(0,8,20)
+ g.select(4)
+ g.aim(g.targetAt(7,20))
+ assert.equal(g.w.energy,97)
+ assert.equal(g.w.bag[10],3)
+ g.teleport(0,17,18)
+ for(let x=15;x<=17;x++)g.w.plots[x+',18']={crop:-1,wet:false,age:0}
+ g.select(3)
+ g.aim(g.targetAt(16,18))
+ assert.equal(g.w.stats.plant,3)
+ assert.equal(g.w.seeds[0],7)
+ g.teleport(0,16,33)
+ g.select(6)
+ g.aim(g.targetAt(16,37))
+ assert.equal(g.scene,'fish')
+})
+test('a moved lamp counts once and the ferry accepts one complete shipment per day', () => {
+ const g=new Game(starter().farm),w=g.w
+ g.teleport(0,22,20)
+ w.bag[29]=1
+ for(let i=0;i<3;i++){
+   g.placing=29;g.aim(g.targetAt(22,21))
+   assert.equal(w.stats.lamp,1)
+   g.aim(g.targetAt(22,21))
+   assert.equal(w.stats.lamp,0)
+ }
+ w.stats.festival=1
+ const coins=g.f.coins
+ g.ship()
+ assert.equal(g.f.coins,coins)
+ for(const [id,n] of g.freight.cost)w.bag[id]=n
+ const first=g.freight
+ g.ship()
+ assert.equal(g.f.coins,coins+first.gold)
+ for(const [id] of first.cost)assert.equal(w.bag[id],0)
+ for(const [id,n] of g.freight.cost)w.bag[id]=n
+ g.ship()
+ assert.equal(w.stats.shipments,1)
+ g.sleep()
+ g.ship()
+ assert.equal(w.stats.shipments,2)
+})
+test('daily gifts, close friends and clean recovery after midnight',()=>{
+ const g=new Game(starter().farm),w=g.w
+ w.bonds[0]=6
+ w.bag[7]=2
+ g.gift(7);g.gift(7)
+ assert.equal(w.bag[7],1)
+ assert.equal(w.bonds[0],10)
+ w.bonds[1]=10
+ const bread=w.bag[16],seeds=w.seeds[2]
+ w.time=1439.95
+ g.tick(1);g.tick(90)
+ assert.equal(w.day,2)
+ assert.equal(w.energy,75)
+ assert.equal(w.bag[16],bread+1)
+ assert.equal(w.seeds[2],seeds+2)
+ assert.equal(g.scene,'night')
+})

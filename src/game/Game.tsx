@@ -4,7 +4,7 @@ import {condition,pace,type Farm} from '../farm'
 import {Game} from './play'
 import {loadArt,Painter} from './paint'
 import {Art,Gold,Item,Meter,Windows} from './Windows'
-import {chapterReady,chapters,crops,icons,maxWater,seasons,seasonsOf,tools,weather} from './state'
+import {chapterReady,chapters,crops,icons,maxWater,seasons,seasonsOf,tools,toolHints,weather} from './state'
 import './game.css'
 
 interface Props {farm:Farm;save:(farm:Farm)=>void;back:()=>void;radio:()=>void;motion:boolean}
@@ -52,7 +52,7 @@ export function FarmGame({farm,save,back,radio,motion}:Props){
    void loadArt().then(()=>{if(!disconnected){loadedArt(true);g.update(true);frame=requestAnimationFrame(loop)}}).catch(e=>error(String(e)))
    const movement:Record<string,string>={s:'0',arrowdown:'0',d:'1',arrowright:'1',w:'2',arrowup:'2',a:'3',arrowleft:'3'}
    const keydown=(e:KeyboardEvent)=>{
-     if(e.metaKey||e.altKey||e.ctrlKey)return
+     if(e.metaKey||e.altKey||e.ctrlKey||e.target instanceof HTMLInputElement)return
      const k=e.key.toLowerCase()
      if(k==='escape'){e.preventDefault();g.show(g.scene?null:'pause');return}
      if(k==='tab'){if(!g.scene){e.preventDefault();leave()}return}
@@ -108,7 +108,7 @@ export function FarmGame({farm,save,back,radio,motion}:Props){
  const chapter=chapters[w.chapter],goal=chapter?.goals.find(([id,,n])=>(w.stats[id]||0)<n)
  const sky=weather(w.day),Sky=w.time>=1110?Moon:sky==='Rain'?CloudRain:sky==='Snow'?Snowflake:Sun
  const status=condition(f)
- const label=g.placing?'Place decoration':g.auto?'Pip is tending the valley':tip||(g.selected===3?crops[w.seed].name+' seeds':tools[g.selected])
+ const label=g.placing?'Place decoration':g.auto?'Pip is tending the valley':tip||(g.selected===3?crops[w.seed].name+' seeds · plant a row':toolHints[g.selected])
  return <section className={'valley '+(w.room?'indoor':'')} aria-label="Starling Valley">
  <canvas tabIndex={0} aria-label="Playable valley. Click to walk or interact. Press H for controls." ref={canvas}/>
  {failure?<div className="v-loading">Couldn’t draw the valley. {failure}<button onClick={leave}>Back to tasks</button></div>:!loaded&&<div className="v-loading">Opening the valley…</div>}

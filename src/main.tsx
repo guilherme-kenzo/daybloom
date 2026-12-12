@@ -68,6 +68,14 @@ function App({ initial }: { initial: Data }) {
   const [sidebar, toggle] = useState(true)
   const [expanded, expand] = useState(()=>localStorage.getItem('daybloom.start')!=='planner')
   const [radioOpen,setRadioOpen]=useState(false)
+  useEffect(()=>{
+    if(!radioOpen)return
+    const dismiss=(e:PointerEvent)=>{
+      if(!(e.target as Element).closest('aside,button[aria-label="Lo-fi radio"]'))setRadioOpen(false)
+    }
+    document.addEventListener('pointerdown',dismiss)
+    return ()=>document.removeEventListener('pointerdown',dismiss)
+  },[radioOpen])
   function play(){
     notify(null)
     toggle(true)
