@@ -45,8 +45,7 @@ import { Goal, TaskList } from './Tasks'
 import { Radio } from './Radio'
 import { GoalEditor, Modal, ProjectEditor, SearchTasks, Settings, TaskEditor } from './Dialogs'
 import { Assistant } from './Assistant'
-import { FarmGame } from './game/Game'
-import { Gamepad2 } from 'lucide-react'
+import { Routine } from './game/autoplay'
 
 type Panel = 'settings' | 'search' | 'assistant' | 'journal' | 'goal' | Task | Project | null
 const nav = [
@@ -66,26 +65,6 @@ function App({ initial }: { initial: Data }) {
   const [view, setView] = useState('today')
   const [panel, open] = useState<Panel>(null)
   const [sidebar, toggle] = useState(true)
-  const [expanded, expand] = useState(() => localStorage.getItem('daybloom.start') !== 'planner')
-  const [radioOpen, setRadioOpen] = useState(false)
-  useEffect(() => {
-    if (!radioOpen) return
-    const dismiss = (e: PointerEvent) => {
-      if (!(e.target as Element).closest('aside,button[aria-label="Lo-fi radio"]')) setRadioOpen(false)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [radioOpen])
-  function play() {
-    notify(null)
-    toggle(true)
-    patch({ farm: advance(data.farm, Date.now()) })
-    expand(true)
-  }
-  useEffect(() => {
-    localStorage.setItem('daybloom.start', expanded ? 'valley' : 'planner')
-    if (!expanded) setRadioOpen(false)
-  }, [expanded])
   const [hidden, hide] = useState(false)
   const [filter, setFilter] = useState(false)
   const [priority, pickPriority] = useState(-1)
@@ -129,7 +108,6 @@ function App({ initial }: { initial: Data }) {
     pickProject('*')
     pickDone(false)
     setFilter(false)
-    expand(false)
     scroller.current?.scrollTo(0, 0)
   }
   function change(actions: Change[], extra?: string) {
@@ -197,29 +175,17 @@ function App({ initial }: { initial: Data }) {
     patch({ farm: next })
   }
   useEffect(() => {
-    if (expanded) return
-    // Walking is rendered by the farm itself. Wake the planner only on a new
-    // activity, a clock change or a change in farm condition.
-    const tick = () =>
-      set((prev) => {
-        const old = prev.farm
-        const next = advance(old, Date.now())
-        if (
-          next.turn === old.turn &&
-          next.last - old.last < 30000 &&
-          pace(old) === pace(next) &&
-          new Date(old.last).getHours() === new Date(next.last).getHours()
-        )
-          return prev
-        return { ...prev, farm: next }
-      })
-    const timer = setInterval(tick, 1000)
+    // Schedule the next actual outcome, even when the header is hidden.
+    const speed = pace(farm)
+    const due = speed ? (new Routine(farm).plan().duration - farm.elapsed) / speed : 30000
+    const tick = () => set((prev) => ({ ...prev, farm: advance(prev.farm, Date.now()) }))
+    const timeout = setTimeout(tick, Math.max(16, Math.min(30000, due + 1) - (Date.now() - farm.last)))
     window.addEventListener('focus', tick)
     return () => {
-      clearInterval(timer)
+      clearTimeout(timeout)
       window.removeEventListener('focus', tick)
     }
-  }, [expanded])
+  }, [farm])
   useEffect(() => {
     void persist(data)
       .then(() => error(''))
@@ -250,9 +216,8 @@ function App({ initial }: { initial: Data }) {
   }, [bonus])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (panel || expanded) return
+      if (panel) return
       if (e.key === 'Escape') {
-        expand(false)
         setFilter(false)
         return
       }
@@ -281,13 +246,7 @@ function App({ initial }: { initial: Data }) {
           ? 'Edit project'
           : 'New project'
   return (
-    <div
-      className={
-        'app ' +
-        (!sidebar ? 'compact ' : '') +
-        (expanded ? 'focus' + (radioOpen ? ' radio-open' : '') : '')
-      }
-    >
+    <div className={'app ' + (!sidebar ? 'compact' : '')}>
       <aside>
         <div className="brand">
           <Pixel name="sprout" size={36} />
@@ -352,10 +311,6 @@ function App({ initial }: { initial: Data }) {
             </div>
           ))}
           <div className="separator" />
-          <button className="nav-item play-game" title="Play valley" onClick={play}>
-            <Gamepad2 />
-            <span>Play valley</span>
-          </button>
           <button className="nav-item" title="Farm journal" onClick={() => open('journal')}>
             <BookOpen />
             <span>Farm journal</span>
@@ -370,139 +325,121 @@ function App({ initial }: { initial: Data }) {
         </div>
       </aside>
       <main>
-        {!hidden && !expanded && (
+        {!hidden && (
           <FarmView
             data={data}
-            expanded={expanded}
             collapse={() => hide(true)}
-            expand={play}
             pause={() => patch({ farm: { ...advance(farm, Date.now()), paused: !farm.paused } })}
             journal={() => open('journal')}
             bonus={bonus}
           />
         )}
-        {expanded ? (
-          <FarmGame
-            farm={farm}
-            save={(farm) => patch({ farm })}
-            back={() => expand(false)}
-            motion={data.motion}
-            radio={() => setRadioOpen((t) => !t)}
-          />
-        ) : (
-          <section className="workspace" ref={scroller}>
-            <div className="page-head">
-              <div className="title-block">
-                {hidden && (
-                  <button
-                    className="show-farm"
-                    aria-label="Show farm"
-                    title="Show farm"
-                    onClick={() => hide(false)}
-                  >
-                    <Pixel name="sprout" size={25} />
-                    <ChevronDown size={14} />
-                  </button>
-                )}
-                <h1>{project?.name || nav.find((n) => n.id === view)?.name}</h1>
-                {view === 'today' && <span>{labelDate(today, true)}</span>}
-                {project && (
-                  <button className="icon" onClick={() => open(project)}>
-                    <Ellipsis size={16} />
-                  </button>
-                )}
-              </div>
-              <div className="controls">
-                <div className="switch">
-                  <button className={!board ? 'on' : ''} onClick={() => patch({ board: false })}>
-                    <List size={16} />
-                    List
-                  </button>
-                  <button className={board ? 'on' : ''} onClick={() => patch({ board: true })}>
-                    <Columns3 size={15} />
-                    Board
-                  </button>
-                </div>
+        <section className="workspace" ref={scroller}>
+          <div className="page-head">
+            <div className="title-block">
+              {hidden && (
                 <button
-                  className={'filter-btn ' + (filtered ? 'active' : '')}
-                  title="Filter tasks"
-                  aria-label="Filter tasks"
-                  onClick={() => setFilter(!filter)}
+                  className="show-farm"
+                  aria-label="Show farm"
+                  title="Show farm"
+                  onClick={() => hide(false)}
                 >
-                  <SlidersHorizontal size={16} />
+                  <Pixel name="sprout" size={25} />
+                  <ChevronDown size={14} />
                 </button>
-                <button className="primary" onClick={() => create()}>
-                  <Plus size={17} strokeWidth={2.3} />
-                  New task
+              )}
+              <h1>{project?.name || nav.find((n) => n.id === view)?.name}</h1>
+              {view === 'today' && <span>{labelDate(today, true)}</span>}
+              {project && (
+                <button className="icon" onClick={() => open(project)}>
+                  <Ellipsis size={16} />
+                </button>
+              )}
+            </div>
+            <div className="controls">
+              <div className="switch">
+                <button className={!board ? 'on' : ''} onClick={() => patch({ board: false })}>
+                  <List size={16} />
+                  List
+                </button>
+                <button className={board ? 'on' : ''} onClick={() => patch({ board: true })}>
+                  <Columns3 size={15} />
+                  Board
                 </button>
               </div>
+              <button
+                className={'filter-btn ' + (filtered ? 'active' : '')}
+                title="Filter tasks"
+                aria-label="Filter tasks"
+                onClick={() => setFilter(!filter)}
+              >
+                <SlidersHorizontal size={16} />
+              </button>
+              <button className="primary" onClick={() => create()}>
+                <Plus size={17} strokeWidth={2.3} />
+                New task
+              </button>
             </div>
-            {filter && (
-              <div className="filters">
-                {!project && (
-                  <select
-                    aria-label="Filter project"
-                    value={filterProject}
-                    onChange={(e) => pickProject(e.target.value)}
-                  >
-                    <option value="*">All projects</option>
-                    <option value="">No project</option>
-                    {projects.map((p) => (
-                      <option value={p.id} key={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+          </div>
+          {filter && (
+            <div className="filters">
+              {!project && (
                 <select
-                  aria-label="Filter priority"
-                  value={priority}
-                  onChange={(e) => pickPriority(+e.target.value)}
+                  aria-label="Filter project"
+                  value={filterProject}
+                  onChange={(e) => pickProject(e.target.value)}
                 >
-                  <option value={-1}>All priorities</option>
-                  {priorities.map((p, i) => (
-                    <option value={i} key={i}>
-                      {p} priority
+                  <option value="*">All projects</option>
+                  <option value="">No project</option>
+                  {projects.map((p) => (
+                    <option value={p.id} key={p.id}>
+                      {p.name}
                     </option>
                   ))}
                 </select>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={hideDone}
-                    onChange={(e) => pickDone(e.target.checked)}
-                  />
-                  Hide completed
-                </label>
-                <button
-                  className="text-button"
-                  onClick={() => {
-                    pickPriority(-1)
-                    pickProject('*')
-                    pickDone(false)
-                    setFilter(false)
-                  }}
-                >
-                  Reset
-                </button>
-              </div>
-            )}
-            {view === 'today' && (
-              <Goal data={data} today={today} date={today} edit={() => open('goal')} />
-            )}
-            <TaskList
-              tasks={shown}
-              data={data}
-              today={today}
-              view={view}
-              edit={open}
-              create={create}
-              save={save}
-              move={move}
-              del={(t) => change([{ type: 'delete', id: t.id }])}
-            />
-          </section>
-        )}
+              )}
+              <select
+                aria-label="Filter priority"
+                value={priority}
+                onChange={(e) => pickPriority(+e.target.value)}
+              >
+                <option value={-1}>All priorities</option>
+                {priorities.map((p, i) => (
+                  <option value={i} key={i}>
+                    {p} priority
+                  </option>
+                ))}
+              </select>
+              <label>
+                <input type="checkbox" checked={hideDone} onChange={(e) => pickDone(e.target.checked)} />
+                Hide completed
+              </label>
+              <button
+                className="text-button"
+                onClick={() => {
+                  pickPriority(-1)
+                  pickProject('*')
+                  pickDone(false)
+                  setFilter(false)
+                }}
+              >
+                Reset
+              </button>
+            </div>
+          )}
+          {view === 'today' && <Goal data={data} today={today} date={today} edit={() => open('goal')} />}
+          <TaskList
+            tasks={shown}
+            data={data}
+            today={today}
+            view={view}
+            edit={open}
+            create={create}
+            save={save}
+            move={move}
+            del={(t) => change([{ type: 'delete', id: t.id }])}
+          />
+        </section>
       </main>
       {panel && (
         <Modal title={panelTitle} close={close} kind={typeof panel === 'string' ? panel : ''}>

@@ -89,6 +89,7 @@ export function starter(now = Date.now()): Data {
   farm.xp = 55
   farm.coins = 80
   farm.crops = 4
+  farm.world.bag[5] = 4
   return {
     version: 1,
     projects,

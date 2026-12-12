@@ -2,7 +2,7 @@ import { sheets, sprite, type Sheet } from './art'
 import { box, oval, terrain, T } from './terrain'
 import { animals, ground, hash, type Thing, type XY, type Kind } from './map'
 import { point, ready, crops, icons, seasonsOf, weather } from './state'
-import type { Game, Target } from './play'
+import type { View } from './view'
 
 type Draw = [number, () => void]
 const sprites: Partial<Record<Kind, [Sheet, number, number, number]>> = {
@@ -43,7 +43,7 @@ export async function loadArt() {
     }),
   )
 }
-function floorOf(game: Game) {
+function floorOf(game: View) {
   const w = game.w
   const id = w.room === 6 ? 5 : w.room ? 4 : seasonsOf(w.day)
   if (!cache.has(id)) {
@@ -61,27 +61,12 @@ const limit = (n: number, min: number, max: number) =>
   min > max ? (min + max) / 2 : Math.max(min, Math.min(max, n))
 export class Painter {
   c: CanvasRenderingContext2D
-  zoom = 1
-  scale = 1
-  left = 0
-  top = 0
   nightMap = document.createElement('canvas')
-  visible: { t: Thing; x: number; y: number; w: number; h: number }[] = []
   constructor(
     public canvas: HTMLCanvasElement,
-    public game: Game,
+    public game: View,
   ) {
     this.c = canvas.getContext('2d', { alpha: false })!
-  }
-  pick(e: PointerEvent): Target {
-    const r = this.canvas.getBoundingClientRect()
-    const x = (e.clientX - r.left) / this.scale + this.left,
-      y = (e.clientY - r.top) / this.scale + this.top
-    for (const hit of this.visible) {
-      if (Math.abs(hit.x - x) < hit.w * 0.44 && y < hit.y && y > hit.y - hit.h * 0.94)
-        return { tile: [hit.t.x, hit.t.y], thing: hit.t }
-    }
-    return this.game.targetAt(Math.floor(x), Math.floor(y))
   }
   draw(sheet: Sheet, i: number, x: number, y: number, w: number, h: number, flip = false) {
     const ctx = this.c
@@ -236,18 +221,20 @@ export class Painter {
     const base = floorOf(g)
     const outdoor = w.room === 0,
       home = w.room === 6,
-      night = w.time >= 1080
+      night = g.light >= 1080
     const rain = outdoor && weather(w.day) !== 'Clear'
     const season = seasonsOf(w.day)
-    const s = (this.scale = outdoor
-      ? Math.max(28, Math.min(78, Math.max(width / 28, height / 18))) * this.zoom
-      : Math.min((height - 75) / g.map.height, (width - 110) / g.map.width))
+    // Keep the yard steady for short jobs. Follow Pip beyond its edges.
+    const s = outdoor
+      ? Math.max(width / 54, Math.min(width / 29, height / 12.8))
+      : Math.max(height / 13, Math.min(width / 22, height / 8.9))
     const W = width / s,
       H = height / s
-    const x0 = (this.left = limit(g.px + 0.5 - W / 2, 0, g.map.width - W)),
-      y0 = (this.top = outdoor
-        ? limit(g.py + 0.5 - H * 0.524, 0, g.map.height - H)
-        : (g.map.height - H) / 2 + 33 / s)
+    const cx =
+      g.px + 0.5 - limit(g.px - 18, -6, 6) * Math.max(0, 1 - Math.max(0, Math.abs(g.px - 18) - 6) / 12)
+    const cy = outdoor ? g.py - 1.6 - limit((g.py - 18) * 0.82, -2.3, 2.3) : g.py - 0.5
+    const x0 = limit(outdoor ? cx - W / 2 : (g.map.width - W) / 2, 0, g.map.width - W)
+    const y0 = limit(cy - H / 2, 0, g.map.height - H)
     c.setTransform(dpr, 0, 0, dpr, 0, 0)
     c.fillStyle = home ? '#302030' : '#17132a'
     c.fillRect(0, 0, width, height)
@@ -284,7 +271,6 @@ export class Painter {
     const draw: Draw[] = [],
       lights: XY[] = []
     const pos = (v: number) => v * T + T / 2
-    this.visible = []
     if (outdoor) {
       for (let y = Math.max(0, Math.floor(y0)); y < Math.min(44, y0 + H + 1); y++)
         for (let x = Math.max(0, Math.floor(x0)); x < Math.min(60, x0 + W + 1); x++) {
@@ -369,23 +355,9 @@ export class Painter {
       const wide = spec ? spec[2] * T : 28,
         high = spec ? spec[3] * T : 31
       if (home) {
-        const bw = t.kind === 'bench' ? 4.4 : 2.3
-        this.visible.push({ t, x: x / T, y: y / T, w: bw, h: t.kind === 'bed' ? 3.1 : 2.25 })
         if (t.kind === 'stove') this.glow(x - 8, y - 12, 38, '#ffcd506e')
-        if (t.kind === 'exit') this.marker(x, y - 10, '↓ Outside', '#fff1ab')
-        if (t.kind === 'bed') this.marker(x + 5, y - 26, 'Zzz', '#fff4b2')
-        if (t.kind === 'bench') this.marker(x, y - 12, 'Craft', '#fff4b2')
-        if (t.kind === 'stove') this.marker(x, y - 5, 'Cook', '#fff4b2')
         continue
       }
-      if (t.kind !== 'rail' && t.kind !== 'weed')
-        this.visible.unshift({
-          t,
-          x: x / T,
-          y: y / T,
-          w: t.kind === 'beacon' ? 2.7 : wide / T,
-          h: t.kind === 'beacon' ? 3.5 : high / T,
-        })
       if (t.kind === 'lamp' || t.kind === 'stove') lights.push([x + 6, y - 28])
       if (t.kind === 'beacon' && w.stats.lit) lights.push([x + 13, y - 67])
       if (t.kind === 'ore') lights.push([x, y - 15])
@@ -472,11 +444,10 @@ export class Painter {
         }
       },
     ])
-    if (g.path.length) for (const [x, y] of g.path) oval(c, pos(x), pos(y), 2.6, 2.6, '#fff5cba3')
     draw.sort((a, b) => a[0] - b[0]).forEach((d) => d[1]())
-    if (g.scene === 'fish') {
-      const x = pos(g.fishingAt[0]),
-        y = pos(g.fishingAt[1]) + Math.sin(now / 160) * 2
+    if (g.fishing) {
+      const x = pos(g.impact[0]),
+        y = pos(g.impact[1]) + Math.sin(now / 160) * 2
       c.beginPath()
       c.moveTo(px, py - 22)
       c.quadraticCurveTo((px + x) / 2, Math.min(y, py) - 48, x, y)
@@ -502,27 +473,19 @@ export class Painter {
         )
       }
     }
-    const hover = g.target || g.hover
-    if (hover && !g.scene) {
-      const [x, y] = hover.tile
-      c.strokeStyle = '#fff4ba'
-      c.lineWidth = 1.6
-      c.strokeRect(pos(x) - 15, pos(y) - 15, 30, 30)
-      box(c, pos(x) - 14, pos(y) - 14, 28, 28, '#ffe08233')
-    }
-    if (outdoor && (night || rain || w.time > 970)) {
-      const tint = Math.min(0.92, Math.max(0, (w.time - 1020) / 170))
+    if (outdoor && (night || rain || g.light > 970)) {
+      const tint = Math.min(0.92, Math.max(0, (g.light - 1020) / 170))
       c.save()
       c.globalCompositeOperation = 'multiply'
       if (rain) box(c, x0 * T - 2, y0 * T - 2, W * T + 5, H * T + 5, '#8aa6dd80')
-      if (w.time > 970 && w.time < 1200)
+      if (g.light > 970 && g.light < 1200)
         box(
           c,
           x0 * T - 2,
           y0 * T - 2,
           W * T + 5,
           H * T + 5,
-          'rgba(255,155,99,' + Math.sin(((w.time - 970) / 230) * Math.PI) * 0.55 + ')',
+          'rgba(255,155,99,' + Math.sin(((g.light - 970) / 230) * Math.PI) * 0.55 + ')',
         )
       if (tint) {
         const mask = this.nightMap,
@@ -586,13 +549,12 @@ export class Painter {
         }
       }
     }
-    g.popup = g.popup.filter((p) => now - p.at < 1200)
-    for (const p of g.popup) {
-      const x = pos(p.x),
-        y = pos(p.y) - 31 - (now - p.at) / 27
-      this.marker(x, y, p.text, '#fff2a1')
-      if (p.image !== undefined)
-        this.draw(...sprite(p.image), x - c.measureText(p.text).width / 2 - 10, y + 2, 16, 16)
+    if (g.bubble) {
+      const y = py - 62 + Math.sin(now / 420) * 1.6
+      oval(c, px, y - 9, 13, 13, '#522e35')
+      oval(c, px, y - 10, 12, 12, '#fff4d0')
+      box(c, px - 2, y + 1, 4, 3, '#fff4d0')
+      this.draw(...sprite(g.job.icon), px, y - 1, 17, 17)
     }
     const grad = c.createRadialGradient(px, py, Math.min(W, H) * 6, px, py, Math.hypot(W, H) * 17)
     grad.addColorStop(0, '#261b2100')

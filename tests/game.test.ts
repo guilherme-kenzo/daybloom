@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { starter, apply } from '../src/model'
-import { advance, STEP } from '../src/farm'
+import { advance, HOUR, newFarm } from '../src/farm'
 import { decode } from '../src/storage'
-import { Game } from '../src/game/play'
-import { Grid, ground, landscape, places, townsfolk, type XY } from '../src/game/map'
-import { newWorld, chapterReady, nextDay, recipes, weather, seasonsOf, ready } from '../src/game/state'
+import { Routine } from '../src/game/autoplay'
+import { View } from '../src/game/view'
+import { Grid, ground, landscape, places, townsfolk } from '../src/game/map'
+import { newWorld, nextDay, weather, seasonsOf, ready } from '../src/game/state'
 
 test('every marked destination and scheduled villager is reachable from spawn', () => {
   const w = newWorld(),
@@ -25,26 +26,6 @@ test('every marked destination and scheduled villager is reachable from spawn', 
   assert.ok(bridge.some(([x, y]) => ground(x, y) === 'bridge'))
   assert.ok(bridge.every(([x, y]) => ground(x, y) !== 'water'))
 })
-test('existing saves migrate, task rewards carry over and offline tending respects pause', () => {
-  const old = starter()
-  const g = new Game(decode(JSON.stringify(old)).farm)
-  g.w.energy = 25
-  const updated = apply(
-    { ...old, farm: g.f },
-    [{ type: 'save', task: { ...old.tasks[1], status: 'done' } }],
-    g.f.last,
-  )
-  assert.equal(updated.farm.world!.energy, 55)
-  assert.equal(g.w.energy, 25)
-  assert.equal(updated.farm.world!.seeds[0], 13)
-  assert.equal(g.w.seeds[0], 10)
-  const time = g.f.last + STEP * 8 * 24
-  const active = advance(g.f, time)
-  assert.ok(ready(active.world!.plots['12,20']))
-  assert.ok(!ready(g.w.plots['12,20']))
-  assert.deepEqual(advance({ ...g.f, paused: true }, time).world, g.w)
-  assert.deepEqual(decode(JSON.stringify({ ...old, farm: active })).farm, active)
-})
 test('crops require water and seasons roll over with a usable farm', () => {
   const w = newWorld(),
     p = w.plots['13,20']
@@ -59,263 +40,121 @@ test('crops require water and seasons roll over with a usable farm', () => {
   for (let i = 0; i < 25; i++) nextDay(w)
   assert.equal(seasonsOf(w.day), 0)
 })
-test('auto mode performs real harvesting and planting and stops on player control', () => {
-  const g = new Game(starter().farm)
-  g.toggleAuto()
-  for (let i = 1; i <= 1600; i++) g.tick(i * 65)
-  assert.ok(g.w.stats.harvest >= 3)
-  assert.ok(g.w.stats.plant >= 2)
-  g.keyboardAction()
-  if (g.auto) g.toggleAuto()
-  assert.ok(!g.auto)
+test('older saves keep planner data, stock, XP and mine progress without waiting for input', () => {
+  const data = starter(0)
+  const clean = JSON.parse(JSON.stringify(data))
+  delete clean.farm.world
+  const legacy = decode(JSON.stringify(clean))
+  assert.deepEqual(legacy.tasks, clean.tasks)
+  assert.equal(legacy.farm.world.bag[5], data.farm.crops)
+  assert.equal(legacy.farm.xp, data.farm.xp)
+  const w = data.farm.world
+  delete w.stats.shift
+  w.room = w.mine = w.best = 2
+  w.x = 12
+  w.y = 14
+  w.stats.chest1 = 1
+  w.stats.item31 = 1
+  w.bag[31] = 1
+  const restored = decode(JSON.stringify(data))
+  assert.equal(restored.farm.world.bag[31], 1)
+  const next = advance(restored.farm, 5 * 60 * 1000)
+  assert.ok(next.turn > 20)
+  assert.ok(next.world.day > 1)
+  assert.equal(next.world.stats.chest2, 1)
 })
-test('complete the entire quest line through normal routes, trades, crafting and sleep', () => {
-  const data = starter(),
-    g = new Game(data.farm),
-    w = g.w
-  let t = 0
-  function go(x: number, y: number) {
-    g.show(null)
-    const startRoom = w.room
-    g.aim(g.targetAt(x, y))
-    for (let i = 0; i < 750 && (g.path.length || g.moving || g.target); i++) g.tick((t += 80))
-    assert.ok(
-      Math.hypot(x - w.x, y - w.y) <= 1.5 || w.room !== startRoom,
-      'route to ' + [x, y] + ' ended at ' + [w.x, w.y] + ': ' + g.notice,
-    )
-    assert.doesNotThrow(() => decode(JSON.stringify({ ...data, farm: g.f })))
-  }
-  function claim() {
-    assert.ok(chapterReady(w), 'chapter ' + w.chapter + ' ' + JSON.stringify(w.stats))
-    g.claim()
-  }
-  function npc(i: number) {
-    const p = g.villagers[i]
-    go(p.x, p.y)
-    assert.equal(g.scene, 'talk')
-    assert.equal(g.person, i)
-  }
-  function home() {
-    go(13, 15)
-    assert.equal(w.room, 6)
-  }
-  function rest() {
-    home()
-    go(13, 4)
-    assert.equal(g.scene, 'night')
-    g.show(null)
-  }
-  function fish() {
-    go(30, 20)
-    assert.equal(g.scene, 'fish')
-    for (let step = 0; step < 2; step++) {
-      // Time the two clicks at the center of the moving target.
-      g.fishStart = performance.now() - Math.acos(1 - 2 * g.fishCenter) / 0.0038
-      g.reel()
+test('task rewards accelerate the current path without losing the route or paying out twice', () => {
+  const data = starter(100)
+  const f = data.farm
+  f.world.energy = 25
+  const half = advance(f, 200)
+  const { farm } = apply(
+    { ...data, farm: half },
+    [{ type: 'save', task: { ...data.tasks[1], status: 'done' } }],
+    200,
+  )
+  assert.equal(farm.world.energy, 55)
+  assert.equal(half.world.energy, 25)
+  assert.equal(farm.world.seeds[0], 13)
+  assert.equal(half.world.seeds[0], 10)
+  const a = new View(half),
+    b = new View(farm)
+  a.sample(200, 'auto', true)
+  b.sample(200, 'auto', true)
+  assert.equal(a.px, b.px)
+  assert.equal(advance(half, 3500).turn, 0)
+  assert.equal(advance(farm, 3500).turn, 1)
+  assert.deepEqual(decode(JSON.stringify({ ...data, farm })).farm, farm)
+})
+test('the whole story, automation, seasons and all four shipping routes run with no clicks', () => {
+  const farm = newFarm(0),
+    r = new Routine(farm)
+  const w = farm.world
+  const seen = new Set<number>(),
+    rooms = new Set<number>(),
+    seasons = new Set<number>()
+  for (let i = 0; i < 49 * 42; i++) {
+    const job = r.plan()
+    assert.notEqual(job.label, 'Finding a path home')
+    const grid = r.map
+    let x = w.x,
+      y = w.y
+    for (const [a, b] of job.route) {
+      assert.equal(Math.abs(a - x) + Math.abs(b - y), 1)
+      assert.ok(grid.open(a, b))
+      x = a
+      y = b
     }
-    assert.equal(g.scene, null)
+    assert.ok(Math.hypot(x - job.tile[0], y - job.tile[1]) <= 1.45)
+    r.complete(job)
+    seen.add(w.chapter)
+    rooms.add(w.room)
+    seasons.add(seasonsOf(w.day))
+    assert.ok(w.energy >= 0 && w.water >= 0 && farm.coins >= 0)
+    assert.ok(w.bag.every((n) => n >= 0) && w.seeds.every((n) => n >= 0))
   }
-  for (let i = 0; i < 3; i++) {
-    go(16 - i, 18)
-    go(16 - i, 18)
-    go(16 - i, 18)
-  }
-  claim()
-  for (let x = 20; x < 25; x++) go(x, 18)
-  for (let x = 12; x <= 16; x++) go(x, 19)
-  for (let i = 0; i < 4; i++) {
-    npc(i)
-    g.gift(5)
-  }
-  go(40, 14)
-  assert.equal(g.scene, 'market')
-  g.sell(6, 3)
-  claim()
-  fish()
-  fish()
-  for (const xy of [
-    [7, 20],
-    [6, 19],
-    [6, 14],
-    [6, 12],
-    [8, 25],
-    [9, 26],
-    [27, 12],
-    [26, 9],
-    [23, 26],
-    [25, 27],
-  ] as XY[])
-    go(...xy)
-  assert.ok(w.bag[10] >= 15, 'timber ' + w.bag[10])
-  assert.ok(w.bag[11] >= 4)
-  claim()
-  go(44, 6)
-  assert.equal(g.scene, 'mine')
-  g.enterMine(1)
-  for (let i = 1; i <= 5; i++) {
-    assert.equal(w.room, i)
-    if (w.energy < 20) g.eat(16)
-    go(19, 5)
-    for (let n = 0; n < 3; n++) {
-      const rock = g.map.list.find(
-        (a) => ['rock', 'ore'].includes(a.kind) && g.map.route([w.x, w.y], [a.x, a.y], 1.45),
-      )!
-      go(rock.x, rock.y)
+  assert.equal(seen.size, 9)
+  assert.equal(w.stats.met, 4)
+  assert.equal(w.stats.item31, 5)
+  assert.equal(w.stats.lamp, 3)
+  assert.equal(w.stats.lit, 1)
+  assert.ok(w.stats.shipments >= 4)
+  assert.ok(w.stats.festival > 1)
+  assert.equal(rooms.size, 7)
+  assert.equal(seasons.size, 4)
+  assert.equal(w.perks.length, 6)
+  assert.ok(w.cows >= 1 && w.hens > 1)
+  assert.ok(w.bonds.every((n) => n >= 10))
+  assert.equal(w.history.length, 40)
+})
+test('the rendered position follows the job that commits to disk, including across a restart', () => {
+  let farm = newFarm(0)
+  for (let i = 0; i < 48; i++) {
+    const scene = new View(farm)
+    const before = farm.world.room
+    const original = structuredClone(farm)
+    const end = farm.last + scene.job.duration
+    scene.sample(end, 'auto', true)
+    assert.deepEqual(farm, original)
+    farm = advance(farm, end)
+    if (farm.world.room === before) {
+      assert.equal(scene.px, farm.world.x)
+      assert.equal(scene.py, farm.world.y)
     }
-    assert.equal(w.stats['dug' + i], 3)
-    go(12, 2)
+    const restored = decode(JSON.stringify({ ...starter(), farm })).farm
+    assert.deepEqual(restored, farm)
   }
-  assert.equal(w.room, 0)
-  claim()
-  go(24, 14)
-  g.handleBarn('Feed')
-  g.handleBarn('Collect')
-  rest()
-  go(24, 14)
-  g.handleBarn('Feed')
-  g.handleBarn('Collect')
-  go(40, 14)
-  // Buy more seeds and plant wheat for the village supper.
-  g.purchase(3, 5)
-  for (let i = 0; i < 5; i++) {
-    go(20 + i, 18)
-    go(20 + i, 18)
-  }
-  rest()
-  for (let i = 0; i < 5; i++) go(20 + i, 18)
-  home()
-  go(3, 3)
-  assert.equal(g.scene, 'brew')
-  for (let i = 0; i < 3; i++) g.craft(recipes[0])
-  claim()
-  go(8, 11)
-  for (let i = 0; i <= 2; i++) {
-    go(16 - i, 18)
-  }
-  npc(0)
-  g.order()
-  npc(2)
-  g.order()
-  npc(3)
-  g.order()
-  claim()
-  home()
-  go(8, 3)
-  assert.equal(g.scene, 'craft')
-  for (let i = 0; i < 3; i++) g.craft(recipes[5])
-  go(8, 11)
-  for (let i = 0; i < 3; i++) {
-    g.placing = 29
-    go(22 + i, 21)
-  }
-  go(43, 31)
-  assert.equal(g.scene, 'beacon')
-  g.light()
-  claim()
-  // Let game time run to dusk.
-  g.show(null)
-  while (w.time < 1080) g.tick((t += 85))
-  go(43, 31)
-  g.light()
-  assert.equal(g.scene, 'festival')
-  claim()
-  assert.equal(w.chapter, 8)
-  const restored = new Game(decode(JSON.stringify({ ...data, farm: g.f })).farm)
-  assert.equal(restored.w.chapter, 8)
-  assert.ok(restored.w.stats.lit)
 })
-
-test('equipped tools save energy, sow rows, and extend casting range', () => {
-  const g = new Game(starter().farm)
-  g.teleport(0, 8, 20)
-  g.select(4)
-  g.aim(g.targetAt(7, 20))
-  assert.equal(g.w.energy, 97)
-  assert.equal(g.w.bag[10], 3)
-  g.teleport(0, 17, 18)
-  for (let x = 15; x <= 17; x++) g.w.plots[x + ',18'] = { crop: -1, wet: false, age: 0 }
-  g.select(3)
-  g.aim(g.targetAt(16, 18))
-  assert.equal(g.w.stats.plant, 3)
-  assert.equal(g.w.seeds[0], 7)
-  g.teleport(0, 16, 33)
-  g.select(6)
-  g.aim(g.targetAt(16, 37))
-  assert.equal(g.scene, 'fish')
-})
-test('a moved lamp counts once and the ferry accepts one complete shipment per day', () => {
-  const g = new Game(starter().farm),
-    w = g.w
-  g.teleport(0, 22, 20)
-  w.bag[29] = 1
-  for (let i = 0; i < 3; i++) {
-    g.placing = 29
-    g.aim(g.targetAt(22, 21))
-    assert.equal(w.stats.lamp, 1)
-    g.aim(g.targetAt(22, 21))
-    assert.equal(w.stats.lamp, 0)
-  }
-  w.stats.festival = 1
-  const coins = g.f.coins
-  g.ship()
-  assert.equal(g.f.coins, coins)
-  for (const [id, n] of g.freight.cost) w.bag[id] = n
-  const first = g.freight
-  g.ship()
-  assert.equal(g.f.coins, coins + first.gold)
-  for (const [id] of first.cost) assert.equal(w.bag[id], 0)
-  for (const [id, n] of g.freight.cost) w.bag[id] = n
-  g.ship()
-  assert.equal(w.stats.shipments, 1)
-  g.sleep()
-  g.ship()
-  assert.equal(w.stats.shipments, 2)
-})
-test('daily gifts, close friends and clean recovery after midnight', () => {
-  const g = new Game(starter().farm),
-    w = g.w
-  w.bonds[0] = 6
-  w.bag[7] = 2
-  g.gift(7)
-  g.gift(7)
-  assert.equal(w.bag[7], 1)
-  assert.equal(w.bonds[0], 10)
-  w.bonds[1] = 10
-  const bread = w.bag[16],
-    seeds = w.seeds[2]
-  w.time = 1439.95
-  g.tick(1)
-  g.tick(90)
-  assert.equal(w.day, 2)
-  assert.equal(w.energy, 75)
-  assert.equal(w.bag[16], bread + 1)
-  assert.equal(w.seeds[2], seeds + 2)
-  assert.equal(g.scene, 'night')
-})
-
-test('an unattended valley grows in real time without skipping the story or spending inventory', () => {
-  const g = new Game(starter().farm)
-  const world = g.w,
-    stock = world.bag.slice(),
-    start = world.time
-  g.idle(1000000, g.f.last + 1000000)
-  assert.equal(g.w, world)
-  assert.equal(g.f.world, world)
-  assert.equal(world.time, start)
-  assert.equal(world.day, 1)
-  assert.deepEqual(world.bag, stock)
-  assert.ok(ready(world.plots['13,20']))
-  g.tick(1000040)
-  assert.ok(world.time > start && world.time < start + 1)
-})
-
-test('interact pressed during the last step opens the shop on arrival', () => {
-  const g = new Game(starter().farm)
-  g.teleport(0, 39, 15)
-  g.walk([40, 15])
-  g.tick(50)
-  assert.ok(g.moving)
-  g.keyboardAction()
-  for (let i = 1; i <= 6; i++) g.tick(50 + i * 60)
-  assert.equal(g.scene, 'market')
+test('a pause midway through a trip freezes both location and wear until resumed', () => {
+  let f = advance(newFarm(0), 100)
+  f.paused = true
+  const start = new View(f)
+  start.sample(f.last, 'auto', false)
+  f = advance(f, 72 * HOUR)
+  const later = new View(f)
+  later.sample(f.last, 'auto', false)
+  assert.equal(start.px, later.px)
+  assert.equal(f.turn, 0)
+  assert.equal(f.last - f.progressAt, 100)
+  assert.equal(advance({ ...f, paused: false }, f.last + 5000).turn, 1)
 })

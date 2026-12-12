@@ -423,12 +423,6 @@ kbd {
 .compact .transport {
   margin: 0;
 }
-.focus {
-  grid-template-columns: 1fr;
-}
-.focus aside {
-  display: none;
-}
 main {
   min-height: 0;
   min-width: 0;

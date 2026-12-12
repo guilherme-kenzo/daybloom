@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, newFarm, condition, HOUR, STEP, pace, activities } from '../src/farm'
+import { advance, newFarm, condition, HOUR, pace } from '../src/farm'
 import { apply, clearSamples, day, forDay, fresh, starter } from '../src/model'
 import { preparePlan } from '../src/agent'
 import { decode } from '../src/storage'
@@ -52,18 +52,22 @@ test('offline progression and live progression agree across wear thresholds', ()
   assert.equal(pace(fixed.farm), 1.25)
   assert.equal(condition(fixed.farm).weeds, 0)
 })
-test('farm trades, befriends visitors, doubles harvest and respects rest', () => {
+test('auto harvest and sales use farm upgrades, pause protects the farm', () => {
   const farm = newFarm(now)
-  const end = now + activities.length * STEP
-  assert.equal(advance(farm, end).coins, 58)
+  const first = advance(farm, now + 5000)
+  assert.equal(first.crops, 2)
+  const end = now + 8 * 60 * 1000
+  const day = advance(farm, end)
+  assert.ok(day.world.stats.sale > 0)
+  assert.ok(day.friendship >= 4)
   farm.upgrades = ['bees', 'hen']
   const next = advance(farm, end)
-  assert.equal(next.friendship, 1)
-  assert.equal(next.coins, 82)
-  assert.equal(next.xp, 2)
+  assert.equal(advance(farm, now + 5000).crops, 4)
+  assert.ok(next.coins > day.coins)
   const paused = advance({ ...farm, paused: true }, now + 72 * HOUR)
   assert.equal(paused.coins, farm.coins)
   assert.equal(condition(paused).broken, false)
+  assert.deepEqual(paused.world, farm.world)
 })
 test('subscription plans validate before changing tasks, preserving unspecified fields', () => {
   const d = starter(now)
@@ -108,5 +112,5 @@ test('backup round trip and malformed input protection', () => {
   const sample = starter(now)
   assert.deepEqual(decode(JSON.stringify(sample)), JSON.parse(JSON.stringify(sample)))
   assert.throws(() => decode('{"version":0}'))
-  assert.throws(() => decode(JSON.stringify({ ...sample, farm: { ...sample.farm, turn: 88 } })))
+  assert.throws(() => decode(JSON.stringify({ ...sample, farm: { ...sample.farm, turn: -1 } })))
 })

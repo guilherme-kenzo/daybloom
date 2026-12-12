@@ -1,7 +1,6 @@
-import { worldSchema } from './game/state'
+import { newWorld, worldSchema } from './game/state'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { z } from 'zod'
-import { STEP, activities } from './farm'
 import { starter, statuses, type Data } from './model'
 export const desktop = isTauri()
 const key = 'daybloom.v1'
@@ -45,8 +44,8 @@ const schema = z.object({
     last: whole,
     progressAt: whole,
     paused: z.boolean(),
-    elapsed: z.number().min(0).lt(STEP),
-    turn: whole.max(activities.length - 1),
+    elapsed: z.number().min(0).max(800000),
+    turn: whole,
     boost: z.number().min(0).max(3),
     coins: whole,
     xp: whole,
@@ -59,7 +58,15 @@ const schema = z.object({
 export function decode(raw: string): Data {
   const result = schema.safeParse(JSON.parse(raw))
   if (!result.success) throw new Error('This file is not a valid Daybloom backup.')
-  return result.data
+  const { farm, ...workspace } = result.data
+  const world = farm.world ?? newWorld()
+  // Preserve earlier saves. Start the automatic routine at the current room.
+  if (!farm.world || world.stats.shift === undefined) {
+    world.stats.shift = world.room === 6 ? 46 : world.room ? 37 : 0
+    farm.elapsed = 0
+    if (farm.crops > 0) world.bag[5] += farm.crops
+  }
+  return { ...workspace, farm: { ...farm, world } }
 }
 export async function load(): Promise<Data> {
   const raw = desktop ? await invoke<string | null>('load') : localStorage.getItem(key)

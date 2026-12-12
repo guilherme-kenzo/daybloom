@@ -377,7 +377,7 @@ export function Settings({
             className={data.scene === s ? 'selected' : ''}
           >
             <div className={s} />
-            {['Local time', 'Daylight', 'Sunset'][i]}
+            {['Valley time', 'Daylight', 'Sunset'][i]}
           </button>
         ))}
       </div>

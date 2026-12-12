@@ -91,21 +91,11 @@ export const treats: Record<number, number> = {
 }
 export const seasons = ['Spring', 'Summer', 'Autumn', 'Winter']
 export const skills = ['Growing', 'Gathering', 'Angling', 'Artisan']
-export const tools = ['Interact', 'Hoe', 'Water', 'Seeds', 'Axe', 'Pickaxe', 'Fish']
 export const icons = [23, 0, 1, 18, 2, 3, 4]
-export const toolHints = [
-  'Interact',
-  'Hoe · clear tilled soil',
-  'Water · refill at any bank',
-  'Seeds · plant a row',
-  'Axe · save 2 energy',
-  'Pickaxe · save 2 energy',
-  'Fish · cast farther',
-]
 export const favors = [
   'Two free seeds every morning',
   'A fresh loaf every morning',
-  'A larger target when fishing',
+  'Two fish per catch',
   'One extra crystal per vein',
 ]
 export const closeFriends = (w: World, i: number) => w.bonds[i] >= 10
@@ -162,7 +152,7 @@ export const key = (x: number, y: number) => x + ',' + y
 export const point = (id: string) => id.split(',').map(Number) as [number, number]
 export const num = z.number().int().nonnegative()
 const numbers = z.array(num)
-const pos = z.number().min(0).max(65)
+const pos = num.max(65)
 export const worldSchema = z.object({
   day: num.min(1),
   time: z.number().min(360).max(1440),
@@ -204,30 +194,6 @@ export const worldSchema = z.object({
 export type World = z.infer<typeof worldSchema>
 export type Plot = World['plots'][string]
 export type Cost = [number, number][]
-export type Scene =
-  | 'pack'
-  | 'journal'
-  | 'map'
-  | 'guide'
-  | 'home'
-  | 'market'
-  | 'bakery'
-  | 'barn'
-  | 'brew'
-  | 'talk'
-  | 'fish'
-  | 'night'
-  | 'mine'
-  | 'festival'
-  | 'craft'
-  | 'seeds'
-  | 'well'
-  | 'tools'
-  | 'beacon'
-  | 'mill'
-  | 'friends'
-  | 'radio'
-  | 'pause'
 export const ready = (plot: Plot) => plot.crop >= 0 && plot.age >= crops[plot.crop].days
 export const maxEnergy = (w: World) =>
   100 +
@@ -272,7 +238,7 @@ export function newWorld(): World {
     given: four(),
     requests: four(),
     chapter: 0,
-    stats: {},
+    stats: { shift: 0 },
     perks: [],
     mine: 0,
     best: 0,
@@ -312,17 +278,6 @@ export function grow(w: World) {
         const [a, b] = point(s)
         return type === 'sprinkler' && Math.abs(a - x) <= 2 && Math.abs(b - y) <= 2
       })
-  }
-}
-// The calendar advances only when the player rests. Pip can look after real plots
-// on the planner, without skipping a festival or consuming the player's supplies.
-export function tend(w: World) {
-  if (++w.autoTicks % 4 !== 0) return
-  for (const p of Object.values(w.plots)) {
-    if (p.crop >= 0 && !ready(p)) {
-      if (p.wet) p.age++
-      p.wet = true
-    }
   }
 }
 export function nextDay(w: World, late = false) {
