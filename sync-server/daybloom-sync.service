@@ -1,0 +1,26 @@
+[Unit]
+Description=Daybloom private workspace sync
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=daybloom-sync
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/daybloom-sync
+LoadCredential=token:/etc/daybloom-sync/token
+Environment=DAYBLOOM_TOKEN_FILE=%d/token
+Environment=DAYBLOOM_DB=/var/lib/daybloom-sync/daybloom.sqlite3
+Environment=DAYBLOOM_BIND=127.0.0.1:4747
+ExecStart=/usr/local/bin/daybloom-sync
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

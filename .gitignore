@@ -9,3 +9,4 @@ playwright-report/
 *.log
 sync-server/target/
 sync-server/data/
+/releases/

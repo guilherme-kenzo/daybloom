@@ -72,6 +72,12 @@ Try “Move unfinished Personal tasks to Saturday and set Saturday's goal to Get
 - Connected mode uses `gpt-6.2-sol`, the subscription-compatible model tested on this Mac. Set `DAYBLOOM_CODEX_MODEL` in the app's launch environment to change it. The regular mode uses the CLI default.
 - The app sends prompts over standard input and reads a structured response from its cache directory. The response file is removed after reading. There is no task server, local listening port or separate database process in the packaged app.
 
+## Sync across computers
+
+Daybloom 0.7 adds optional self-hosted sync. Run the [lightweight Rust server](sync-server/README.md) on a trusted box and enter its URL and token in **Settings → Sync across computers → Set up** on each desktop. Start with your main workspace. The server uses embedded SQLite and supports a private SSH tunnel or an HTTPS reverse proxy.
+
+Tasks, projects, board order, daily goals and farm progress sync automatically. Lighting, layout and radio remain local. Daybloom merges independent offline edits and keeps recovery copies for overlapping changes. Use **Settings → Manage** to sync immediately, open the recovery folder or disconnect. See the [deployment and recovery guide](sync-server/README.md) for conflict rules, limits and snapshot exports.
+
 ## Storage and radio
 
 On macOS the desktop workspace lives in `~/Library/Application Support/com.daybloom.desktop/workspace.json`. Saves replace the file atomically and retain one previous copy, `workspace.previous.json`. The game saves completed activities with the workspace and reconstructs travel from elapsed time. Version 0.6 preserves prior levels, progress within the level, savings, companions and deliveries. The old speed multiplier expires on upgrade. A parcel already on the ferry keeps its original address. Export a dated backup before making a large change. Treat backups as private plaintext files. A failed load leaves the original untouched and allows you to choose a backup.
@@ -96,11 +102,16 @@ For browser development use `npm run dev`. It stores a separate workspace in bro
 ```sh
 npm run build
 npm test
+npm run test:sync
+cargo test --locked --release --manifest-path sync-server/Cargo.toml
+cargo test --locked --release --manifest-path src-tauri/Cargo.toml
 npx playwright install chromium webkit
 npm run test:ui
 npx tsx scripts/soak.ts
 cargo clippy --manifest-path src-tauri/Cargo.toml --release --all-targets -- -D warnings
 ```
+
+The sync tests launch isolated Rust servers on loopback with disposable tokens and databases. They exercise competing writers, independent clients, crashes and lost acknowledgements, rejected uploads, rollbacks, history retention and a 5,000-task transfer. The browser tests also exercise the desktop sync controls using a simulated native file bridge to a real server.
 
 The five-year simulation in `scripts/soak.ts` exercises the production clock across 10,040 hours of sessions, including batches, quiet days, weekends, long breaks, automatic trips and daily save reloads. It uses sample data in memory.
 
