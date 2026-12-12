@@ -1,0 +1,62 @@
+import {invoke,isTauri} from '@tauri-apps/api/core'
+import {z} from 'zod'
+import {starter,statuses,type Data} from './model'
+export const desktop=isTauri()
+const key='daybloom.v1'
+const whole=z.number().int().nonnegative()
+export const isoDay=z.iso.date().or(z.literal(''))
+export const clock=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).or(z.literal(''))
+const schema=z.object({
+  version:z.literal(1),scene:z.enum(['auto','day','sunset']),motion:z.boolean(),board:z.boolean(),
+  station:whole.max(3),volume:z.number().min(0).max(1),sampleGoal:z.iso.date().optional(),
+  projects:z.array(z.object({id:z.string(),name:z.string(),color:z.string().regex(/^#[0-9a-fA-F]{6}$/)})),
+  tasks:z.array(z.object({id:z.string(),title:z.string(),notes:z.string(),project:z.string(),date:isoDay,time:clock,
+    status:z.enum(statuses),priority:whole.max(3),started:z.boolean().optional(),completed:z.boolean().optional(),
+    sample:z.boolean().optional(),finishedAt:z.iso.date().optional()})),
+  goals:z.record(z.iso.date(),z.string()),
+  farm:z.object({started:whole,last:whole,progressAt:whole,paused:z.boolean(),elapsed:z.number().min(0).lt(14000),
+    turn:whole.max(7),boost:z.number().min(0).max(3),coins:whole,xp:whole,crops:whole,friendship:whole,
+    upgrades:z.array(z.string()),log:z.array(z.object({at:whole,text:z.string()}))})
+})
+export function decode(raw:string):Data{
+  const result=schema.safeParse(JSON.parse(raw))
+  if(!result.success)throw new Error('This file is not a valid Daybloom backup.')
+  return result.data
+}
+export async function load():Promise<Data>{
+  const raw=desktop?await invoke<string|null>('load'):localStorage.getItem(key)
+  return raw===null?starter():decode(raw)
+}
+let queue=Promise.resolve()
+export function persist(data:Data){
+  queue=queue.catch(()=>{}).then(async()=>{
+    const raw=JSON.stringify(data)
+    if(desktop)await invoke('save',{data:raw})
+    else localStorage.setItem(key,raw)
+  })
+  return queue
+}
+export async function exportData(data:Data){
+  const raw=JSON.stringify(data,null,2)
+  if(desktop)return invoke<boolean>('export_workspace',{data:raw})
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([raw],{type:'application/json'}))
+  link.download='daybloom-backup.json'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  return true
+}
+export async function importData(){
+  if(desktop){
+    const raw=await invoke<string|null>('import_workspace')
+    return raw===null?null:decode(raw)
+  }
+  const file=await new Promise<File|null>(resolve=>{
+    const picker=document.createElement('input')
+    picker.type='file';picker.accept='.json'
+    picker.onchange=()=>resolve(picker.files?.[0]??null)
+    picker.oncancel=()=>resolve(null)
+    picker.click()
+  })
+  return file?decode(await file.text()):null
+}
