@@ -39,7 +39,7 @@ const farmer=[
  '.##bbbbbbbbbdddddd###...',
  '...#dbbobbdssssssd#.....',
  '...#dbobdswssswsss#.....',
- '...#dbbbskskssskss#.....'.replace('sksk','sssk'),
+ '...#dbbbssskssskss#.....',
  '...#dbbspsskssskss#.....',
  '...#ddbsppsssssspp#.....',
  '....#ddbbssssssssd#.....',
@@ -102,7 +102,10 @@ const weeds=[
 const heart=['.rr..rr.','rpprrppr','rprrrrrr','rrrrrrrr','.rrrrrr.','..rrrr..','...rr...']
 const bee=['..ff.ff..','..ifif...','.######..','#ygygyg##','#ygygyg#.','.######..']
 const visitor=farmer.map((row,i)=>i>17?row.replaceAll('u','h').replaceAll('r','v'):i>10?row.replaceAll('b','o'):row.replaceAll('y','m').replaceAll('g','v').replaceAll('o','x').replaceAll('c','w'))
-const patterns={sprout,farmer,chicken,coin,star,flag,can,carrot,cat,weeds,heart,bee,visitor,
+const gardener=farmer.map((row,i)=>i<11?row.replaceAll('y','a').replaceAll('g','h').replaceAll('r','y').replaceAll('o','t'):row.replaceAll('u','o').replaceAll('r','a').replaceAll('b','d'))
+const baker=farmer.map((row,i)=>i<11?row.replaceAll('y','w').replaceAll('c','f').replaceAll('g','j').replaceAll('o','q'):row.replaceAll('u','w').replaceAll('n','j').replaceAll('s','p').replaceAll('b','k'))
+const bud=['.....aah','laa.lah.','.aahah..','...ah...','...h....']
+const patterns={sprout,farmer,chicken,coin,star,flag,can,carrot,cat,weeds,heart,bee,visitor,gardener,baker,bud,
   golden:chicken.map(row=>row.replaceAll('w','y').replaceAll('c','g'))}
 export type PixelName=keyof typeof patterns
 export function pixelSvg(name:PixelName){

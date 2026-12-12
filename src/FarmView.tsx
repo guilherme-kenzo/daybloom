@@ -1,6 +1,6 @@
 import {memo, useEffect, useRef, type CSSProperties} from 'react'
 import {ChevronsRight,Maximize2,Minimize2,Pause,Play,ChevronUp} from 'lucide-react'
-import {activities,condition,pace,STEP,upgrades,type Farm} from './farm'
+import {activities,condition,neighbor,pace,STEP,upgrades,type Farm} from './farm'
 import type {Data} from './model'
 import {pixels,type PixelName} from './pixels'
 export function Pixel({name,size=24,className=''}:{name:PixelName,size?:number|string,className?:string}){
@@ -11,6 +11,23 @@ const sparkles=Array.from({length:34},(_,i)=>({
   left:(i*41%98)+'%',top:((i<10?3:38)+(i*17%(i<10?20:53)))+'%',
   animationDuration:(3+i%5)+'s',animationDelay:-(i%7)+'s'
 }))
+// Only picked plots are painted over. Each plant returns as a shoot before it matures.
+const Harvest=memo(function Harvest({turn,sunset}:{turn:number,sunset:boolean}){
+  if(turn<2)return null
+  const growing=turn===7
+  return <div className={'plots '+(sunset?'warm':'')}>
+    {[0,1].map(row=>{
+      if(row&&turn<4)return null
+      return [0,1,2,3].map(i=>{
+        const x=row?47.1+2.685*(i+1):44.95+3.18*(i+5)
+        return <div className="picked" key={row+'-'+i}
+          style={{left:x+'%',top:row?'63.05%':'76.45%',width:row?'2.68%':'3.18%',height:row?'7.8%':'7.2%'}}>
+          {growing&&<Pixel name="bud" size="75%"/>}
+        </div>
+      })
+    })}
+  </div>
+})
 const World=memo(function World({farm,motion,sunset}:{farm:Farm,motion:boolean,sunset:boolean}){
   const player=useRef<HTMLDivElement>(null)
   const {weeds,broken}=condition(farm)
@@ -44,16 +61,18 @@ const World=memo(function World({farm,motion,sunset}:{farm:Farm,motion:boolean,s
   },[farm,motion,home,from,animal,speed])
   return <div className={'world '+(!motion?'still ':'')+(!speed?'frozen':'')} style={{'--speed':speed||1} as CSSProperties}>
     <img className="land" src={sunset?'/art/sunset.png':'/art/valley.png'} draggable={false} alt="Pip’s farm in the valley" />
+    <Harvest turn={turn} sunset={sunset}/>
     <div className="smoke">{[0,1,2].map(i=><i key={i} style={{animationDelay:-i*2+'s'}} />)}</div>
     {sparkles.map((s,i)=><i key={i} className={i<10?'twinkle':'firefly'} style={s}/>)}
     {Array.from({length:weeds*3},(_,i)=><div key={i} className="weed" style={{left:47+(i*7%26)+'%',top:60+((i*17)%22)+'%'}}><Pixel name="weeds" size="100%"/></div>)}
-    {broken&&<div className="gate">×</div>}
+    {broken&&<div className="gate"><span/><span/></div>}
     <div className="critter hen"><Pixel name="chicken" size="100%"/></div>
     <div className="critter chick"><Pixel name="chicken" size="100%"/></div>
     {farm.upgrades.includes('cat')&&<div className="critter cat"><Pixel name="cat" size="100%"/></div>}
     {farm.upgrades.includes('hen')&&<div className="critter gold"><Pixel name="golden" size="100%"/></div>}
     {farm.upgrades.includes('bees')&&[0,1,2].map(i=><div key={i} className="bee" style={{animationDelay:-i*3+'s'}}><Pixel name="bee" size="100%"/></div>)}
-    {visit&&<div className="character bea"><Pixel name="visitor" size="100%"/><Pixel name={turn===4?'coin':'heart'} className="hover-icon" size="40%"/></div>}
+    {visit&&<div className="character bea"><Pixel name={neighbor(farm).sprite} size="100%"/><Pixel name={turn===4?'coin':'heart'} className="hover-icon" size="40%"/></div>}
+    {turn===5&&!broken&&<div className="speech">{neighbor(farm).line}</div>}
     <div ref={player} className="character pip" style={{left:home[0]+'%',top:home[1]+'%'}}>
       <div className="actor">
         <Pixel name="farmer" size="100%"/>
@@ -69,7 +88,7 @@ export function FarmView({data,expanded,collapse,expand,pause,journal,bonus}:Pro
   const hour=new Date(farm.last).getHours()
   const sunset=data.scene==='auto'?hour<6||hour>=18:data.scene==='sunset'
   const {weeds,broken}=condition(farm)
-  const activity=farm.paused?'Farm paused':broken?'Gate needs repair':activities[farm.turn]
+  const activity=farm.paused?'Farm paused':broken?'Gate needs repair':activities[farm.turn].replace('Bea',neighbor(farm).name)
   return <section className={'farm '+(expanded?'expanded':'')} aria-label="Farm">
     <World farm={farm} motion={data.motion} sunset={sunset}/>
     <div className="hud top-left">
@@ -95,9 +114,9 @@ export function Journal({farm,buy}:{farm:Farm,buy:(id:string)=>void}){
   return <div className="journal">
     <div className="journal-stats">
       <span><Pixel name="star" size={18}/>{farm.xp} XP</span><span><Pixel name="coin" size={18}/>{farm.coins} coins</span>
-      <span><Pixel name="carrot" size={18}/>{farm.crops} crops</span><span><Pixel name="heart" size={17}/>{farm.friendship} with Bea</span>
+      <span><Pixel name="carrot" size={18}/>{farm.crops} crops</span><span><Pixel name="heart" size={17}/>{farm.friendship} visits</span>
     </div>
-    <p className="explain">Pip tends the garden and trades with Bea. Start a task for +5 XP and +0.25× speed. Finish one for +25 XP, 15 coins and +0.5× speed, up to 4×. Each task earns rewards once.</p>
+    <p className="explain">Pip tends the garden and trades with Bea, Ollie and Maple. Start a task for +5 XP and +0.25× speed. Finish one for +25 XP, 15 coins and +0.5× speed, up to 4×. Each task earns rewards once.</p>
     <p className="explain">Weeds slow the farm after two idle hours. After a day, the gate breaks. Start or finish a new task to clear the weeds and repair the gate. Pause the farm to take a break.</p>
     <h3>Farm shop</h3>
     {upgrades.map((item,i)=>{

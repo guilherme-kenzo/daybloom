@@ -42,7 +42,15 @@
 .bee{width:1.4cqw;left:15%;top:63%;animation:fly 9s linear infinite}
 @keyframes fly{25%{translate:3cqw -1cqw}50%{translate:6cqw 1cqw}75%{translate:1cqw -2cqw}}
 .weed{width:5cqw}
-.gate{position:absolute;left:42%;top:50%;transform:translate(-50%,-50%);font-size:32px;background:#4c2439dd;border:2px solid #f7ab78;color:#ffd99a;line-height:30px;width:34px;text-align:center;border-radius:6px}
+.gate{position:absolute;left:40%;top:49%;width:4%;height:8%;background:linear-gradient(#5d452d,#76512c 45%,#f99b57);box-shadow:inset 0 0 4px #23183f}
+.gate span{display:block;width:63%;height:1cqw;background:linear-gradient(#cf6c33,#803e20 40%,#4b2719 42% 60%,#b45d2b 61%,#81421d);border:2px solid #4b291e;rotate:43deg;transform-origin:left center}
+.gate span+span{rotate:-51deg;margin-left:auto;transform-origin:right center;translate:0 -90%}
+.picked{position:absolute;translate:-50% -50%;background:#753916;display:grid;place-items:center;clip-path:polygon(8% 5%,33% 5%,33% 0,74% 0,74% 11%,96% 11%,96% 31%,100% 31%,100% 82%,90% 82%,90% 96%,61% 96%,61% 100%,10% 100%,10% 82%,0 82%,0 30%,8% 30%);box-shadow:inset 0 4px #421f23,inset 0 -3px #9f5228}
+.warm .picked{background:#6f3326;box-shadow:inset 0 4px #3e1d2a,inset 0 -3px #874628}
+.picked:before{content:'';position:absolute;width:51%;height:30%;background:#442028;border-radius:50%;box-shadow:0 2px #bd663a,-.6cqw -.42cqw 0 -.23cqw #562623,.6cqw .32cqw 0 -.2cqw #ac5435}
+.picked .pixel{z-index:1;translate:0 -25%}
+.speech{position:absolute;left:80%;top:49%;translate:-50% -50%;background:#fff2d6;border:2px solid #4f3140;box-shadow:0 2px 0 #40213755;border-radius:9px;padding:6px 9px;font-weight:650;font-size:clamp(10px,1.15cqw,15px);color:#4b2c37;white-space:nowrap}
+.speech:after{content:'';width:8px;height:8px;background:inherit;transform:rotate(45deg);position:absolute;bottom:-6px;left:55%;border:solid #4f3140;border-width:0 2px 2px 0}
 .smoke{position:absolute;left:13%;top:10%;width:2.3%;height:10%}
 .smoke i{position:absolute;width:65%;height:55%;border-radius:60%;background:#f8ede8;filter:blur(3px);animation:smoke 6s linear infinite}
 @keyframes smoke{0%{opacity:0}30%{opacity:.62}100%{translate:150% -310%;opacity:0}}

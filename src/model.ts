@@ -44,7 +44,7 @@ export function starter(now=Date.now()):Data{
   farm.coins=80
   farm.crops=4
   return {version:1, projects, goals:{[today]:'Finish the landing page and share it with the team'},sampleGoal:today,
-    farm,scene:'auto',motion:true,station:0,volume:.4,board:false,
+    farm,scene:'auto',motion:true,station:1,volume:.4,board:false,
     tasks:[
       sample('Polish the landing page design','Work','doing',3,'11:00'),
       sample('Send the prototype to the team','Work','todo',2,'14:00'),

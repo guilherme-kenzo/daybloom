@@ -5,6 +5,15 @@ export const activities = [
   'Watering carrots', 'Picking cabbages', 'Feeding the hens', 'Harvesting carrots',
   'Trading with Bea', 'Chatting with Bea', 'Planting seeds', 'Tending the garden'
 ]
+export const neighbors = [
+  { name:'Bea',sprite:'visitor',lines:['Perfect for carrot cake!', 'Picnic by the bridge?', 'The valley looks lovely.'] },
+  { name:'Ollie',sprite:'gardener',lines:['My first sprout came up!', 'The bees love it here.', 'Rain tomorrow, I think.'] },
+  { name:'Maple',sprite:'baker',lines:['Fresh bread for you!', 'Soup’s on at six.', 'The mill is busy today!'] }
+] as const
+export function neighbor(f:Farm){
+  const n=neighbors[f.friendship%neighbors.length]
+  return {...n,line:n.lines[Math.floor(f.friendship/neighbors.length)%n.lines.length]}
+}
 export type Entry = { at: number, text: string }
 export type Farm = {
   started: number, last: number, progressAt: number, paused: boolean,
@@ -43,19 +52,16 @@ function finish(f:Farm,at:number){
     case 4: {
       const sale=f.crops*(f.upgrades.includes('bees')?4:2)
       f.coins+=sale
-      note(f,'Sold '+f.crops+' vegetables to Bea for '+sale+' coins.',at)
+      note(f,'Sold '+f.crops+' vegetables to '+neighbor(f).name+' for '+sale+' coins.',at)
       f.crops=0
       break
     }
-    case 5:
+    case 5: {
+      const friend=neighbor(f)
+      note(f,friend.name+' stopped by. “'+friend.line+'”',at)
       f.friendship++
-      note(f,[
-        'Bea shared her recipe for carrot cake.',
-        'Pip and Bea planned a picnic by the bridge.',
-        'Bea stopped by to talk about the harvest.',
-        'Bea brought tea and a basket of peaches.'
-      ][(f.friendship-1)%4],at)
       break
+    }
     case 7: f.xp+=2; break
   }
   f.turn=(f.turn+1)%activities.length
