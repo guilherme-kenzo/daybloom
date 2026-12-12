@@ -67,10 +67,24 @@ Daybloom launches the locally installed Codex CLI with your ChatGPT login. Run `
 
 Ask “Add a high priority task to call the dentist at 3 PM.” Pip creates the task immediately and shows its title and schedule. Keep chatting to correct it. Existing task edits, deletions and daily goal changes still wait for review. In a mixed request, discarding the pending changes keeps the new tasks. Daybloom validates the full response before creating anything. Closing the dialog ends the conversation.
 
-- **Default mode** runs an ephemeral Codex session with user configuration, plugins, apps and shell tools disabled. Each request sends the workspace's task data including notes, project names, goals and recent dialog messages to Codex.
-- **MCP & CLI** loads your existing Codex configuration for that conversation. Configure servers using the Codex CLI and check them with `codex mcp list`. The shell uses the read-only sandbox. Connected servers may have independent permissions and can perform external actions before you review local task changes. Enable this mode only with servers you trust.
-- Connected mode uses `gpt-6.2-sol`, the subscription-compatible model tested on this Mac. Set `DAYBLOOM_CODEX_MODEL` in the app's launch environment to change it. The regular mode uses the CLI default.
-- The app sends prompts over standard input and reads a structured response from its cache directory. The response file is removed after reading. There is no task server, local listening port or separate database process in the packaged app.
+### Pip profile
+
+Open **Ask Pip → Profile** or **Settings → Pip profile → Customize**. MCP starts on. The button beside the prompt shows how many sources are selected and configured. Turn MCP off in one click and turn it back on to resume with the same choices. The read-only shell has an independent switch and starts off. Settings are saved to `pip-profile.json` in Daybloom’s local app data directory and stay out of workspace backups and sync.
+
+Pip can search and read the following sources when you ask. Try “Check my calendar for tomorrow and suggest a time for the dentist.” The switches choose which tools Pip may use. A source still needs to be reachable and signed in when a request runs.
+
+| Source | Connection | Available reads |
+| --- | --- | --- |
+| Obsidian | Codex stdio server `obsidian` | Notes, directories, tags and search |
+| Telegram | Codex stdio server `telegram-fedora` | Chats, contacts and messages |
+| Email | Codex stdio server `email-fedora` | Accounts, mailboxes, metadata and message content |
+| Google Calendar | Google Calendar connected to your Codex login | Calendars, events and availability |
+
+Daybloom uses a fresh, ephemeral Codex session for each request. It reads the three named server definitions from `$CODEX_HOME/config.toml` (normally `~/.codex/config.toml`) and applies a read-only tool list to each. Server and tool exclusions are respected. Only the listed Calendar reads are enabled among Codex apps. Other MCP servers, plugins, hooks and web search are excluded. Check local server configuration with `codex mcp list`. The app leaves your ordinary Codex profile untouched and uses the CLI default model unless you set `DAYBLOOM_CODEX_MODEL`.
+
+Codex receives task data including notes, project names, goals, recent messages and any results Pip reads. Disabling a source stops new reads. Close the chat to clear earlier messages. The shell, if enabled, can read files accessible to the Codex sandbox. Only use trusted server definitions.
+
+The app sends prompts over standard input and reads a structured response from its cache directory. The response file is removed after reading. There is no task server, local listening port or separate database process in the packaged app.
 
 ## Sync across computers
 
@@ -117,10 +131,11 @@ The sync tests launch isolated Rust servers on loopback with disposable tokens a
 
 The five-year simulation in `scripts/soak.ts` exercises the production clock across 10,040 hours of sessions, including batches, quiet days, weekends, long breaks, automatic trips and daily save reloads. It uses sample data in memory.
 
-Optional live integration tests use your signed-in subscription with sample tasks. One also enables your configured MCP tools and requests a read-only shell command.
+Optional live tests use your signed-in subscription with sample tasks, check tool discovery for the four integrations above and run a read-only shell command. Build the matching application first so the test harness can start its stdio entry point.
 
 ```sh
-cargo test --manifest-path src-tauri/Cargo.toml --release -- --ignored --test-threads=1
+cargo build --locked --manifest-path src-tauri/Cargo.toml --release
+cargo test --locked --manifest-path src-tauri/Cargo.toml --release -- --ignored --test-threads=1
 ```
 
 The radio cover, indoor scenes and valley sprite sheets are original generated artwork. The outdoor terrain, lighting and animation are drawn in Canvas. The planner sprites and app mark use the pixel patterns in `src/pixels.ts`. See `public/licenses` for bundled font and library notices.

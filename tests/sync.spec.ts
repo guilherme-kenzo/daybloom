@@ -26,6 +26,8 @@ test('connect, merge, persist a checkpoint, defer during edits, retry, export an
     const backups: string[] = []
     await p.exposeFunction('nativeBridge', async (action: string, args: Record<string, string>) => {
       switch (action) {
+        case 'pip_profile':
+          return { profile: { enabled: false, shell: false }, available: [] }
         case 'load':
           return disk || null
         case 'save':

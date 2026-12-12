@@ -1,10 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod agent;
+mod pip;
 mod storage;
 mod sync;
 use tauri::Manager;
 
 fn main() {
+    if let Some(status) = pip::launch_server() {
+        std::process::exit(status);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -16,6 +20,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             agent::ask_agent,
             agent::cancel_agent,
+            pip::pip_profile,
+            pip::save_pip_profile,
             storage::load,
             storage::save,
             storage::export_workspace,

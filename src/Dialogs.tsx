@@ -23,6 +23,7 @@ import {
 } from './model'
 import { desktop, exportData, importData } from './storage'
 import { SyncSettings } from './SyncSettings'
+import { PipSettings } from './PipProfile'
 import type { SyncStatus } from './useSync'
 import { Picker, statusOptions, priorityOptions, projectOptions } from './Picker'
 import { ProjectBadge } from './Tasks'
@@ -526,6 +527,7 @@ export function Settings({
         />
       </label>
       {desktop && <SyncSettings sync={sync} />}
+      {desktop && <PipSettings />}
       <h3>Workspace</h3>
       <div className="row">
         <button className="subtle" onClick={backup}>
@@ -585,7 +587,7 @@ export function Settings({
         </div>
       ))}
       <div className="credits">
-        <Pixel name="sprout" size={20} /> Daybloom · 0.7.2
+        <Pixel name="sprout" size={20} /> Daybloom · 0.7.3
       </div>
     </div>
   )

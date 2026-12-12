@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { ArrowUp, Check, LoaderCircle, Plug, Square, Sparkles } from 'lucide-react'
+import { ArrowUp, Check, LoaderCircle, Plug, SlidersHorizontal, Square, Sparkles } from 'lucide-react'
 import { desktop } from './storage'
 import { day, labelDate, shortTime, type Change, type Data } from './model'
 import { preparePlan, describe } from './agent'
 import { Pixel } from './FarmView'
+import { ProfileError, ProfileOptions, usePipProfile } from './PipProfile'
 
 type Message = {
   from: 'you' | 'pip'
@@ -26,7 +27,9 @@ export function Assistant({
   const [value, setValue] = useState('')
   const [changes, setChanges] = useState<Change[]>([])
   const [working, setWorking] = useState(false)
-  const [connected, setConnected] = useState(false)
+  const access = usePipProfile()
+  const [customize, setCustomize] = useState(false)
+  const canSend = !!access.profile && !access.busy && !access.error && !!value.trim()
   const [error, setError] = useState('')
   const feed = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -46,9 +49,13 @@ export function Assistant({
   useLayoutEffect(() => {
     setEditing(working || changes.length > 0)
   }, [working, changes.length, setEditing])
+  useLayoutEffect(() => {
+    if (!working && !customize) input.current?.focus()
+  }, [working, customize])
   const scroll = () => requestAnimationFrame(() => feed.current?.scrollTo(0, feed.current.scrollHeight))
   async function ask() {
-    if (working || pending.current || !value.trim()) return
+    if (working || pending.current || !canSend) return
+    setCustomize(false)
     pending.current = true
     setError('')
     setChanges([])
@@ -72,7 +79,7 @@ export function Assistant({
       request: value.trim(),
     })
     try {
-      const result = await invoke<string>('ask_agent', { context, connected })
+      const result = await invoke<string>('ask_agent', { context, profile: access.profile })
       if (!pending.current) throw new Error('Request stopped.')
       const plan = preparePlan(result, data, today)
       const reply: Message = { from: 'pip', text: plan.message }
@@ -99,12 +106,12 @@ export function Assistant({
       pending.current = false
       setWorking(false)
       scroll()
-      requestAnimationFrame(() => input.current?.focus())
     }
   }
   return (
     <div className="assistant">
-      <div className="conversation" ref={feed}>
+      {customize && <ProfileOptions access={access} />}
+      <div className="conversation" ref={feed} hidden={customize}>
         {!messages.length && (
           <div className="greeting">
             <Pixel name="farmer" size={54} />
@@ -112,7 +119,9 @@ export function Assistant({
             <p>Ask Pip to organize tasks, set a goal or plan your day.</p>
             {[
               'Plan my day around my daily goal',
-              'Move unfinished tasks to tomorrow',
+              access.profile?.enabled && access.profile.calendar && access.available.includes('calendar')
+                ? 'Check my calendar and find a free hour tomorrow'
+                : 'Move unfinished tasks to tomorrow',
               'Add a high priority task to call the dentist at 3 PM',
             ].map((q) => (
               <button
@@ -169,7 +178,7 @@ export function Assistant({
           )
         })}
       </div>
-      {changes.length > 0 && (
+      {!customize && changes.length > 0 && (
         <div className="actions">
           <button
             className="subtle"
@@ -194,6 +203,7 @@ export function Assistant({
       )}
       {desktop ? (
         <>
+          <ProfileError access={access} />
           <div className="prompt">
             <textarea
               disabled={working}
@@ -211,14 +221,30 @@ export function Assistant({
               placeholder="Ask Pip anything about your tasks…"
             />
             <div className="row">
-              <button
-                className={'tool-mode ' + (connected ? 'active' : '')}
-                onClick={() => setConnected(!connected)}
-                disabled={working}
-              >
-                <Plug size={15} />
-                {connected ? 'MCP & CLI enabled' : 'MCP & CLI off'}
-              </button>
+              <div className="pip-controls">
+                <button
+                  className={'tool-mode ' + (access.profile?.enabled ? 'active' : '')}
+                  onClick={() => access.toggle('enabled')}
+                  aria-pressed={access.profile?.enabled ?? false}
+                  title="Toggle MCP integrations"
+                  disabled={working || access.busy || !access.profile}
+                >
+                  <Plug size={15} />
+                  {access.label}
+                </button>
+                <button
+                  className={'tool-mode ' + (customize ? 'active' : '')}
+                  disabled={working || !access.profile}
+                  aria-expanded={customize}
+                  aria-label="Customize Pip profile"
+                  title="Customize Pip profile"
+                  onClick={() => setCustomize(!customize)}
+                >
+                  <SlidersHorizontal size={15} />
+                  {customize ? 'Done' : 'Profile'}
+                </button>
+                {access.profile?.shell && <small>Shell on</small>}
+              </div>
               {working ? (
                 <button
                   className="primary"
@@ -233,7 +259,7 @@ export function Assistant({
               ) : (
                 <button
                   className="primary"
-                  disabled={!value.trim()}
+                  disabled={!canSend}
                   aria-label="Send"
                   onClick={() => void ask()}
                 >
@@ -243,10 +269,8 @@ export function Assistant({
             </div>
           </div>
           <small className="disclosure">
-            {connected
-              ? 'Uses your Codex configuration and MCP servers. The shell is read-only. External tools can act immediately.'
-              : 'Your signed-in Codex CLI receives your tasks, goals and this chat.'}{' '}
-            New tasks are added automatically. You review other changes.
+            Codex receives your tasks, goals and this chat. New tasks are added automatically. You review
+            other changes.
           </small>
         </>
       ) : (

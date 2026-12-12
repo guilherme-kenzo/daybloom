@@ -14,6 +14,14 @@ const create = (title: string) => ({
   time: null,
 })
 type Context = { tasks: Task[]; conversation: { created?: { id: string }[] }[] }
+const defaultProfile = {
+  enabled: true,
+  obsidian: true,
+  telegram: true,
+  email: true,
+  calendar: true,
+  shell: false,
+}
 async function setup(
   page: Page,
   answer: (context: Context) => object[] | Promise<object[]>,
@@ -22,8 +30,18 @@ async function setup(
   const initial = clearSamples(starter())
   initial.tasks.push({ ...fresh(day()), title: 'Original' })
   let disk = JSON.stringify(initial)
+  let profile = { ...defaultProfile }
+  let failWrite = false
+  const profiles: (typeof profile)[] = []
+  const settings = () => ({ profile, available: ['obsidian', 'telegram', 'email', 'calendar'] })
   await page.exposeFunction('nativeBridge', async (method: string, args: Record<string, string>) => {
     switch (method) {
+      case 'pip_profile':
+        return settings()
+      case 'save_pip_profile':
+        if (failWrite) throw Error('Disk full')
+        profile = args.profile as unknown as typeof profile
+        return settings()
       case 'load':
         return disk
       case 'save':
@@ -34,6 +52,7 @@ async function setup(
       case 'sync_request':
         return server!.request(args.action, args.body as unknown as object)
       case 'ask_agent':
+        profiles.push(args.profile as unknown as typeof profile)
         return JSON.stringify({
           message: 'Response from Pip',
           actions: await answer(JSON.parse(args.context)),
@@ -59,8 +78,70 @@ async function setup(
     await prompt.press('Enter')
   }
   const tasks = () => JSON.parse(disk).tasks as Task[]
-  return { ask, prompt, button, tasks, titles: () => tasks().map((task) => task.title) }
+  return {
+    ask,
+    prompt,
+    button,
+    tasks,
+    titles: () => tasks().map((task) => task.title),
+    profiles,
+    failSave: () => {
+      failWrite = true
+    },
+  }
 }
+
+test('Pip remembers each integration and the independent shell switch across chats, Settings and reloads', async ({
+  page,
+}) => {
+  const { button, ask, prompt, profiles } = await setup(page, () => [])
+  const checkbox = (name: string) => page.getByRole('checkbox', { name, exact: true })
+  await expect(button('MCP on · 4')).toHaveAttribute('aria-pressed', 'true')
+  await ask('First request')
+  await expect(page.getByText('Response from Pip')).toBeVisible()
+  expect(profiles).toEqual([defaultProfile])
+  await prompt.fill('Remember my draft')
+  await button('Customize Pip profile').click()
+  await expect(checkbox('Google Calendar')).toBeChecked()
+  await expect(checkbox('Read-only shell')).not.toBeChecked()
+  await checkbox('Email').uncheck()
+  await checkbox('Telegram').uncheck()
+  await expect(button('MCP on · 2')).toBeVisible()
+  await button('Customize Pip profile').click()
+  await expect(prompt).toHaveValue('Remember my draft')
+  await button('MCP on · 2').click()
+  await expect(button('MCP off')).toBeVisible()
+  await page.reload()
+  await button('Settings').click()
+  const region = page.getByRole('region', { name: 'Pip integrations' })
+  await region.getByRole('button', { name: 'Customize' }).click()
+  await expect(checkbox('Obsidian')).toBeDisabled()
+  await expect(checkbox('MCP integrations')).not.toBeChecked()
+  await checkbox('MCP integrations').check()
+  await checkbox('Read-only shell').check()
+  await expect(checkbox('Telegram')).not.toBeChecked()
+  await expect(checkbox('Email')).not.toBeChecked()
+  await button('Close').click()
+  await page.getByRole('button', { name: /Ask Pip/ }).click()
+  await expect(button('MCP on · 2')).toBeVisible()
+  await expect(page.getByText('Shell on')).toBeVisible()
+  await ask('Second request')
+  await expect(page.getByText('Response from Pip')).toBeVisible()
+  expect(profiles[1]).toEqual({ ...defaultProfile, telegram: false, email: false, shell: true })
+})
+
+test('a failed profile write blocks requests until settings are reloaded', async ({ page }) => {
+  const { ask, button, failSave, profiles } = await setup(page, () => [])
+  failSave()
+  await button('MCP on · 4').click()
+  await expect(page.getByRole('alert')).toContainText('Disk full')
+  await ask('no tools please')
+  await expect(button('Send')).toBeDisabled()
+  expect(profiles).toHaveLength(0)
+  await button('Reload profile').click()
+  await expect(button('Send')).toBeEnabled()
+  await expect(button('MCP on · 4')).toBeVisible()
+})
 
 test('Pip creates multiple tasks immediately and can correct the new task in the same chat', async ({
   page,

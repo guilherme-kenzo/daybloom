@@ -644,7 +644,7 @@ dependencies = [
 
 [[package]]
 name = "daybloom"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "reqwest",
  "serde",
@@ -653,6 +653,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
+ "toml",
  "uuid",
 ]
 

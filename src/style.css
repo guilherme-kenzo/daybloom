@@ -1233,7 +1233,7 @@ dialog.assistant {
   width: min(540px, 92vw);
 }
 .conversation {
-  max-height: 42vh;
+  max-height: max(280px, 42vh);
   overflow: auto;
   font-size: 14px;
   line-height: 1.55;
@@ -1291,6 +1291,69 @@ dialog.assistant {
   color: var(--muted);
   font-weight: 550;
   padding: 6px;
+}
+.pip-controls,
+.pip-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pip-summary span,
+.pip-options strong,
+.pip-options span {
+  flex: 1;
+}
+.pip-summary > svg,
+.pip-options svg,
+.pip-controls small {
+  color: var(--accent);
+}
+.pip-summary span {
+  font-weight: 600;
+}
+.pip-summary small {
+  font-weight: 400;
+}
+.pip-options {
+  background: #ffffff03;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+  padding: 13px 15px;
+}
+.pip-options label {
+  min-height: 28px;
+  cursor: pointer;
+}
+.pip-options p,
+.pip-options small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 3px 0;
+  line-height: 1.5;
+}
+.pip-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 18px;
+  border-block: 1px solid var(--border);
+  padding: 10px 0;
+  margin: 11px 0;
+}
+.pip-sources label {
+  font-size: 12px;
+}
+.pip-sources label.inactive {
+  opacity: 0.65;
+  cursor: default;
+}
+.pip-options input,
+.pip-options svg {
+  flex-shrink: 0;
+}
+.profile-error .row {
+  margin-top: 8px;
 }
 .prompt .primary {
   height: 32px;
