@@ -466,6 +466,8 @@ export function landscape(w: World, weeds: number) {
   const base = w.room === 6 ? house : w.room ? caves[w.room - 1] : exterior
   const list = base.filter((t) => !w.depletion[t.id])
   if (!w.room) {
+    if (w.stats.letters >= 4 || (w.stats.letters === 3 && w.stats.errand))
+      list.push(thing('mirror', 79, 55))
     for (const [k, m] of Object.entries(w.machines)) list.push(thing(m, ...point(k)))
     for (let i = 0; i < weeds * 2; i++)
       list.push(thing('weed', 12 + (i % 5) + (i >= 10 ? 8 : 0), 18 + Math.floor((i % 10) / 5) * 2))
@@ -503,10 +505,21 @@ export function townsfolk(w: World) {
       [47, 25],
     ],
   ]
-  if (w.completedDay === w.day) return [39, 40, 46, 47].map((x, i) => thing('villager', x, 32, i))
+  if (w.completedDay === w.day)
+    return [39, 40, 46, 47, 41, 45, 48, 49].map((x, i) => thing('villager', x, i > 5 ? 33 : 32, i))
+  if (w.chapter === 7 && w.stats.passenger)
+    paths.push(
+      [locals[0], locals[0], locals[0]],
+      [
+        [45, 32],
+        [45, 32],
+        [45, 32],
+      ],
+    )
+
   return [
     ...paths.map((p, i) => thing('villager', ...p[shift], i)),
-    ...locals.map(([x, y], i) => thing('villager', x, y, i + 4)),
+    ...locals.slice(paths.length - 4).map(([x, y], i) => thing('villager', x, y, i + paths.length)),
   ]
 }
 export function animals(w: World, perks: string[]) {

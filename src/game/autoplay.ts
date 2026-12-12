@@ -1,10 +1,18 @@
+import { chapters, chapterReady, deliveryFor, correspondents, fragments } from './story'
 import type { Farm } from '../farm'
-import { Grid, landscape, townsfolk, type XY, type Thing, type Kind } from './map'
+import {
+  Grid,
+  landscape,
+  townsfolk,
+  crossing,
+  docks,
+  locals,
+  type XY,
+  type Thing,
+  type Kind,
+} from './map'
 import {
   award,
-  cargo,
-  chapters,
-  chapterReady,
   closeFriends,
   count,
   crops,
@@ -32,6 +40,8 @@ import {
 // route, while offline catch-up commits the outcome without drawing any frames.
 export interface Job {
   label: string
+  boat?: boolean
+  line?: string
   tile: XY
   route: XY[]
   walk: number
@@ -119,7 +129,7 @@ export class Routine {
       if (path) return { t, path }
     }
   }
-  private gather(kinds: Kind[]) {
+  private gather(kinds: Kind[], purpose?: string) {
     const found = this.nearest(kinds)
     if (!found) return
     const { t, path } = found,
@@ -143,7 +153,7 @@ export class Routine {
     }[id]
     return this.job(
       [t.x, t.y],
-      label,
+      purpose ?? label,
       id,
       () => {
         const qty =
@@ -152,7 +162,10 @@ export class Routine {
         gain(w, id, qty)
         award(this.f, w, 1, 4)
         w.depletion[t.id] = w.day + (id === 10 ? 3 : 1)
-        if (w.room) count(w, 'dug' + w.room)
+        if (w.room) {
+          count(w, 'dug' + w.room)
+          count(w, 'excavated')
+        }
         this.grid = undefined
         return 'Gathered ' + qty + ' ' + items[id].toLowerCase() + '.'
       },
@@ -160,7 +173,7 @@ export class Routine {
       path,
     )
   }
-  private garden(): Job {
+  private garden(): Job | undefined {
     const w = this.w,
       f = this.f
     const beds = Object.entries(w.plots)
@@ -175,7 +188,11 @@ export class Routine {
     if (empty && w.seeds.some(Boolean)) {
       const [id, p] = empty
       const rotation = [3, 0, 2, 1, 3, 4, 0, 2]
-      const wanted = rotation[(w.stats.plant || 0) % rotation.length]
+      const pending = [3, 0, 1, 2, 4].find((i) => {
+        const needed = this.reserve(i + 5) - w.bag[i + 5]
+        return needed > 0 && w.seeds[i] > 0 && beds.filter(([, q]) => q.crop === i).length < needed
+      })
+      const wanted = pending ?? rotation[(w.stats.plant || 0) % rotation.length]
       const seed = w.seeds[wanted] ? wanted : w.seeds.findIndex(Boolean)
       return this.job(
         point(id),
@@ -267,19 +284,19 @@ export class Routine {
         1,
       )
     }
-    return this.gather(['bush', 'mushroom', 'stump']) ?? this.fish()
   }
-  private fish() {
+  private fish(purpose?: string) {
     const w = this.w
     const id = w.time >= 1080 || weather(w.day) === 'Rain' ? 26 : 13
-    const spot: XY = w.x > 36 ? [46, 36] : w.x < 12 ? [16, 34] : [30, 20]
+    const spot: XY = w.x > 36 ? [46, 37] : w.x < 12 ? [16, 34] : [30, 20]
     return this.job(
       spot,
-      'Fishing for ' + items[id].toLowerCase(),
+      purpose ?? 'Fishing for ' + items[id].toLowerCase(),
       id,
       () => {
         gain(w, id, closeFriends(w, 2) ? 2 : 1)
         count(w, 'fish')
+        if (w.chapter === 2) count(w, 'crewCatch')
         award(this.f, w, 2, 9)
         const pearl = w.stats.fish % (w.perks.includes('Silk line') ? 2 : 4) === 0
         if (pearl) gain(w, 33)
@@ -293,7 +310,7 @@ export class Routine {
       f = this.f
     return this.job([24, 14], 'Feeding the barn', w.cows ? 21 : 20, () => {
       if (w.collected === w.day) return 'Gave the animals a brush.'
-      const feed = w.bag[8] > 0 ? 8 : w.bag[5] > 0 ? 5 : 0
+      const feed = w.bag[8] > this.reserve(8) ? 8 : w.bag[5] > this.reserve(5) ? 5 : 0
       if (feed) w.bag[feed]--
       else if (f.coins >= 5) f.coins -= 5
       w.fed = w.pet = w.collected = w.day
@@ -312,66 +329,85 @@ export class Routine {
       )
     })
   }
+  private greet(i: number) {
+    const w = this.w
+    this.f.friendship++
+    if (!w.talked[i]) count(w, 'met')
+    if (w.talked[i] !== w.day) {
+      w.talked[i] = w.day
+      w.bonds[i]++
+      award(this.f, w, 3, 3)
+    }
+  }
+  // Keep supplies promised to a neighbor in the pack through market day.
+  private promised(id: number) {
+    const w = this.w
+    if (w.chapter === 8) return deliveryFor(w).cost.find(([k]) => id === k)?.[1] || 0
+    if (w.chapter === 2 && (id === 13 || id === 26)) return 2
+    if (w.chapter === 3 && id === 11 && !w.best) return 4
+    if (!w.stats.lit && (id === 10 || id === 12)) return id === 10 ? 9 : 3
+    if (w.chapter === 4 && !w.stats.packed && [8, 14, 16, 17].includes(id))
+      return id === 8 ? 2 : id === 14 ? 3 : 1
+    if (w.chapter === 6 && id === 14) return 3
+    return 0
+  }
+  private reserve(id: number) {
+    const w = this.w
+    const stock =
+      id === 30 ? 3 : id === 8 ? 4 : id === 14 ? 3 : id === 7 && !w.perks.includes('Apiary') ? 3 : 0
+    return Math.max(this.promised(id), w.chapter === 8 ? stock : 0)
+  }
   private visit(i: number) {
     const w = this.w,
       p = people[i],
       t = townsfolk(w)[i]
     const [id, n] = p.orders[w.requests[i] % 3]
-    const deliver = w.bag[id] >= n && !(id === 12 && !w.stats.lit) && !(id === 10 && !w.stats.lit)
-    return this.job(
-      [t.x, t.y],
-      (deliver ? 'Delivering to ' : 'Visiting ') + p.name,
-      deliver ? id : p.likes,
-      () => {
-        this.f.friendship++
-        if (!w.talked[i]) count(w, 'met')
-        if (w.talked[i] !== w.day) {
-          w.talked[i] = w.day
-          w.bonds[i]++
-          award(this.f, w, 3, 3)
-        }
-        let thanks = ''
-        if (deliver) {
-          w.bag[id] -= n
-          w.requests[i]++
-          w.bonds[i] += 3
-          count(w, 'order')
-          const gold = prices[id] * n + 45
-          this.f.coins += gold
-          award(this.f, w, 3, 10)
-          thanks =
-            'Delivered ' +
-            n +
-            ' ' +
-            items[id].toLowerCase() +
-            ' to ' +
-            p.name +
-            ' for ' +
-            gold +
-            ' coins.'
-        }
-        const gift = [p.likes, 15, 6, 5, 13, 16, 14].find(
-          (k) => w.bag[k] > (w.stats.gift >= 4 ? 4 : 0) && !(k === 12 && !w.stats.lit),
+    const deliver = w.bag[id] >= n + this.reserve(id)
+    const gift = [p.likes, 15, 6, 5, 13, 16, 14].find((k) => w.bag[k] > this.reserve(k) + 1)
+    const label = deliver
+      ? 'Filling ' + p.name + '’s order'
+      : gift
+        ? 'Sharing ' + items[gift].toLowerCase() + ' with ' + p.name
+        : 'Visiting ' + p.name
+    const job = this.job([t.x, t.y], label, deliver ? id : (gift ?? p.likes), () => {
+      this.greet(i)
+      if (deliver) {
+        w.bag[id] -= n
+        w.requests[i]++
+        w.bonds[i] += 3
+        count(w, 'order')
+        const gold = prices[id] * n + 45
+        this.f.coins += gold
+        award(this.f, w, 3, 10)
+        return (
+          'Delivered ' + n + ' ' + items[id].toLowerCase() + ' to ' + p.name + ' for ' + gold + ' coins.'
         )
-        if (gift && w.given[i] !== w.day) {
-          w.bag[gift]--
-          w.given[i] = w.day
-          count(w, 'gift')
-          w.bonds[i] += gift === p.likes ? 4 : 2
-          thanks += ' Gave ' + p.name + ' ' + items[gift].toLowerCase() + '.'
-        }
-        return thanks.trim() || p.name + ' · “' + p.lines[(w.day + i) % p.lines.length] + '”'
-      },
-    )
+      }
+      if (gift) {
+        w.bag[gift]--
+        w.given[i] = w.day
+        count(w, 'gift')
+        w.bonds[i] += gift === p.likes ? 4 : 2
+        return 'Gave ' + p.name + ' ' + items[gift].toLowerCase() + '.'
+      }
+      return p.name + ' · “' + p.lines[(w.day + i) % p.lines.length] + '”'
+    })
+    job.line = p.name + ' · “' + p.lines[(w.day + i) % p.lines.length] + '”'
+    return job
   }
+
   private market() {
     const w = this.w,
       f = this.f
     return this.job([40, 14], 'Trading at Bramble Market', 5, () => {
+      w.stats.market = w.day
       let total = 0,
         sold = 0
       for (const id of [6, 5, 8, 7, 9, 13, 15, 25, 11, 10, 14, 26, 27, 16, 12, 30, 32, 17, 34, 33]) {
-        const keep = id === 10 || id === 11 ? 20 : id === 12 ? 10 : id === 8 ? 7 : id === 5 ? 8 : 5
+        const keep = Math.max(
+          this.reserve(id),
+          id === 10 || id === 11 ? 20 : id === 12 ? 10 : id === 8 ? 7 : id === 5 ? 8 : 5,
+        )
         const n = Math.max(
           0,
           w.bag[id] -
@@ -399,6 +435,10 @@ export class Routine {
         w.seeds[i] += qty
         seeds += qty
       }
+      if (!w.seeds.some(Boolean) && !Object.values(w.plots).some((p) => p.crop >= 0)) {
+        w.seeds[0] += 4
+        return 'Bea lent Pip a packet of carrot seeds.'
+      }
       return (
         (sold ? 'Sold ' + sold + ' goods for ' + total + ' coins.' : 'Checked the market stalls.') +
         (seeds ? ' Bought ' + seeds + ' seeds.' : '')
@@ -413,25 +453,19 @@ export class Routine {
         !w.perks.includes(u.name) &&
         f.coins >= u.gold + 100 &&
         has(w, u.cost) &&
+        u.cost.every(([id, n]) => w.bag[id] - n >= this.promised(id)) &&
         (w.stats.lit ||
           !u.cost.some(([id, n]) => [10, 12].includes(id) && w.bag[id] - n < (id === 12 ? 3 : 9))),
     )
     if (project)
       return this.job([51, 24], 'Building ' + project.name.toLowerCase(), 3, () => {
+        w.stats.mill = w.day
         pay(w, project.cost)
         f.coins -= project.gold
         w.perks.push(project.name)
         record(w, 'Built ' + project.name + '.')
         return 'Built ' + project.name + ' at Windfall Mill.'
       })
-    return this.job([50, 14], 'Tea with Maple', 16, () => {
-      w.energy = Math.min(maxEnergy(w), w.energy + 20)
-      if (w.bag[16] < 4 && f.coins >= 30) {
-        f.coins -= 30
-        gain(w, 16)
-      }
-      return 'Shared tea and toast with Maple.'
-    })
   }
   private mine() {
     const w = this.w
@@ -442,13 +476,18 @@ export class Routine {
       const floor = missing ? Math.min(w.best + 1, missing) : 1 + (w.day % 5)
       return this.job(
         [44, 6],
-        w.best ? 'Exploring Starlit Mine' : 'Repairing the mine entrance',
+        w.best
+          ? missing
+            ? 'Searching mine floor ' + floor
+            : 'Digging for sun crystals'
+          : 'Repairing the mine entrance',
         3,
         () => {
           if (!w.best) {
             pay(w, mineCost)
             record(w, 'Repaired the entrance to Starlit Mine.')
           }
+          w.stats.excavated = 0
           w.best = Math.max(floor, w.best)
           this.enter(floor, 12, 14)
           return 'Entered Starlit Mine · Floor ' + floor + '.'
@@ -456,54 +495,365 @@ export class Routine {
       )
     }
     const floor = w.room
-    if (shift(w) < 40) {
-      const ore = this.gather(['ore', 'rock'])
+    if ((w.stats.excavated || 0) < 3) {
+      const ore = w.stats['chest' + floor]
+        ? (this.gather(['ore']) ?? this.gather(['rock']))
+        : this.gather(['ore', 'rock'], 'Clearing the fall on floor ' + floor)
       if (ore) return ore
     }
     if (!w.stats['chest' + floor] && (w.stats['dug' + floor] || 0) >= 3) {
-      return this.job([19, 5], 'Recovering a star fragment', 31, () => {
-        count(w, 'chest' + floor)
-        gain(w, 31)
-        gain(w, 12)
-        this.f.coins += 25
-        record(w, 'Recovered the star fragment on floor ' + floor + '.')
-        return 'Recovered a star fragment, a sun crystal and 25 coins.'
-      })
+      return this.scene(
+        [19, 5],
+        'Recovering fragment ' + floor + ' of 5',
+        31,
+        fragments[floor - 1],
+        () => {
+          count(w, 'chest' + floor)
+          gain(w, 31)
+          gain(w, 12)
+          this.f.coins += 25
+        },
+      )
     }
     return this.job([12, 16], 'Returning from the mine', 12, () => {
+      w.stats.trip = w.day
+      if (w.chapter === 3 && !(w.stats.item31 >= 5)) this.finishDay()
       this.enter(0, 44, 7)
       return 'Returned to Crystal Ridge.'
     })
   }
-  private beacon() {
+  // A story beat commits only on arrival. All intermediate decisions are
+  // derived from the save so a reload can never skip an exchange.
+  private scene(tile: XY, label: string, icon: number, line: string, effect: () => void) {
+    const job = this.job(tile, label, icon, () => {
+      effect()
+      record(this.w, line)
+      return line
+    })
+    job.line = line
+    return job
+  }
+  private finishDay() {
+    this.w.stats.home = this.w.day
+    this.w.time = Math.max(this.w.time, 1120)
+  }
+  private sail(from: number, to: number, name: string, arrive: () => void) {
+    const w = this.w,
+      [x, y] = docks[from]
+    if (w.x !== x || w.y !== y)
+      return this.job(
+        [x, y],
+        from ? 'Boarding the ferry home' : 'Boarding for ' + name,
+        19,
+        () => {
+          return 'Ollie untied the ferry at the pier.'
+        },
+        0,
+        this.map.route([w.x, w.y], [x, y], 0) ?? undefined,
+      )
+    const path = crossing(from, to)
+    const job = this.job(
+      docks[to],
+      'Sailing to ' + name,
+      19,
+      () => {
+        arrive()
+        count(w, 'crossings')
+        return 'Moored at ' + name + '.'
+      },
+      0,
+      path,
+    )
+    job.boat = true
+    job.walk = path.length * 265
+    job.duration = job.walk + 1600
+    return job
+  }
+  private festival() {
     const w = this.w
-    if (w.chapter === 6 && w.stats.lamp >= 3 && has(w, lensCost))
-      return this.job([43, 31], 'Restoring the ferry beacon', 31, () => {
-        pay(w, lensCost)
-        count(w, 'lit')
-        record(w, 'The beacon is shining again.')
-        return 'Reunited the five star fragments and lit the beacon!'
-      })
-    if (w.chapter >= 7 && (!w.stats.festival || w.day % 7 === 0))
-      return this.job([43, 31], 'Ringing the ferry bell', 29, () => {
+    return this.scene(
+      [43, 31],
+      'Ringing the ferry bell',
+      29,
+      w.stats.festival
+        ? 'The long table stretches from the beacon to the pier.'
+        : 'Iona · “Scoot over, Ollie. You’ve been keeping that seat warm long enough.”',
+      () => {
         count(w, 'festival')
         w.completedDay = w.day
-        record(w, 'The village celebrated Lantern Night.')
-        return 'Lanterns rose over Silver Run. The ferry sailed again!'
+        w.time = Math.max(w.time, 1190)
+      },
+    )
+  }
+  private voyage() {
+    const w = this.w,
+      s = w.stats,
+      route = deliveryFor(w)
+    if (s.returnDock) {
+      return this.sail(s.returnDock, 0, 'Lantern Landing', () => {
+        s.returnDock = 0
+        this.finishDay()
       })
-    const route = cargo[(w.stats.shipments || 0) % cargo.length]
-    if (w.stats.festival && has(w, route.cost) && w.stats.sailed !== w.day)
-      return this.job([43, 31], 'Shipping to ' + route.destination, 9, () => {
+    }
+    if (w.chapter === 7) {
+      if (!s.outbound)
+        return this.sail(0, 2, 'Fir Hollow', () => {
+          s.outbound = 1
+        })
+      if (!s.passenger)
+        return this.scene(
+          locals[1],
+          'Inviting Iona aboard',
+          16,
+          'Iona · “I made two pies. One for the table and one for the trip.”',
+          () => {
+            s.passenger = 1
+            w.time = Math.max(w.time, 1030)
+          },
+        )
+      if (!s.homecoming)
+        return this.sail(2, 0, 'Lantern Landing', () => {
+          s.homecoming = 1
+          w.time = Math.max(w.time, 1110)
+        })
+      return this.festival()
+    }
+    if (!s.parcel) {
+      return this.job([40, 14], 'Packing for ' + route.destination, 19, () => {
         pay(w, route.cost)
+        s.parcel = 1
+        return 'Packed “' + route.name + '” at Bramble Market.'
+      })
+    }
+    if (route.dock && !s.arrived)
+      return this.sail(0, route.dock, route.dock === 2 ? 'Fir Hollow' : route.destination, () => {
+        s.arrived = 1
+      })
+    if (!s.errand)
+      return this.scene(route.via, route.errand, 19, route.clue, () => {
+        s.errand = 1
+        if (!route.dock) w.time = Math.max(w.time, 1100)
+      })
+    const contact = correspondents[route.author]
+    return this.scene(
+      route.tile,
+      route.action,
+      route.cost[0][0],
+      contact.name + ' · “' + route.reply + '”',
+      () => {
         this.f.coins += route.gold
         award(this.f, w, 3, 50)
         count(w, 'shipments')
-        w.stats.sailed = w.day
-        record(w, 'Sent “' + route.name + '” to ' + route.destination + '.')
-        return 'Shipped to ' + route.destination + ' for ' + route.gold + ' coins.'
-      })
-    return this.fish()
+        count(w, 'letters')
+        count(w, 'mail' + route.author)
+        s.parcel = s.arrived = s.errand = 0
+        s.sailed = w.day
+        if (route.dock) s.returnDock = route.dock
+        else {
+          count(w, 'festival')
+          w.completedDay = w.day
+          w.time = Math.max(1190, w.time)
+        }
+      },
+    )
   }
+  private story(): Job | undefined {
+    const w = this.w,
+      s = w.stats
+    switch (w.chapter) {
+      case 0:
+        if (s.harvest >= 3 && s.plant >= 2 && s.water >= 2)
+          return this.scene(
+            [19, 15],
+            'Trying Gran’s key at the well',
+            19,
+            'Click. Something small and brass is sewn into the lining.',
+            () => {
+              s.tin = 1
+            },
+          )
+        break
+      case 1: {
+        const n = s.introductions || 0
+        const lead = [
+          [
+            0,
+            'Showing Bea the starling tag',
+            'Bea · “Gran wore that on her rounds. Maple packed her supper every night.”',
+          ],
+          [
+            1,
+            'Asking Maple about the night post',
+            'Maple · “Last time I wrapped two buns. One was for Finch, up on the ridge.”',
+          ],
+          [
+            3,
+            'Following the trail to Finch',
+            'Finch · “I remember the storm. Ask Ollie to show you the log.”',
+          ],
+          [
+            2,
+            'Finding Ollie by the river',
+            'Ollie · “Still got it here. Help me carry these things down to the jetty.”',
+          ],
+        ] as const
+        if (n < lead.length) {
+          const [id, action, line] = lead[n],
+            npc = townsfolk(w)[id]
+          return this.scene([npc.x, npc.y], action, 19, line, () => {
+            this.greet(id)
+            count(w, 'introductions')
+          })
+        }
+        if (s.sale >= 3)
+          return this.scene(
+            [51, 32],
+            'Reading the ferry log',
+            19,
+            'Ollie · “We had to get the mail ashore before the light went out.”',
+            () => {
+              s.manifest = 1
+              this.finishDay()
+            },
+          )
+        break
+      }
+      case 2:
+        if (!s.planks && w.bag[10] >= 8)
+          return this.scene(
+            [48, 37],
+            'Mending the old jetty',
+            10,
+            'The new boards hold. Under the last one is a folded slip of paper.',
+            () => {
+              w.bag[10] -= 8
+              s.planks = 1
+            },
+          )
+        if (s.planks && s.crewCatch >= 2 && w.bag[13] + w.bag[26] >= 2)
+          return this.scene(
+            [51, 32],
+            'Serving the crew lunch',
+            13,
+            'Ollie · “That’s the smith’s mark! Here, hold it up to the light.”',
+            () => {
+              for (let i = 0; i < 2; i++) w.bag[w.bag[13] ? 13 : 26]--
+              s.crew = 1
+              this.finishDay()
+            },
+          )
+        break
+      case 3:
+        if (s.item31 >= 5) {
+          const t = townsfolk(w)[3]
+          return this.scene(
+            [t.x, t.y],
+            'Tracing the shards with Finch',
+            31,
+            'Finch · “See how the lines meet? Gran sailed this route even on moonless nights.”',
+            () => {
+              s.tracing = 1
+              this.finishDay()
+            },
+          )
+        }
+        return this.mine()
+      case 4:
+        if (!s.packed) break
+        if (!s.glass)
+          return this.scene(
+            locals[2],
+            'Showing Suri the tracing',
+            31,
+            'Suri · “Five pieces and six points. Take that supper up the hill and look south.”',
+            () => {
+              s.glass = 1
+              w.time = Math.max(w.time, 1080)
+            },
+          )
+        if (!s.chart)
+          return this.scene(
+            [96, 11],
+            'Stargazing over supper',
+            16,
+            'A light winks below the horizon. Three flashes, a pause, then three more.',
+            () => {
+              s.chart = 1
+              w.time = Math.max(w.time, 1110)
+            },
+          )
+        return this.scene(
+          locals[2],
+          'Collecting the mended lens',
+          31,
+          'Suri · “Take the coast road tomorrow. I’ll keep the furnace going until you’re home.”',
+          () => {
+            s.lens = 1
+            this.finishDay()
+          },
+        )
+      case 5:
+        if (!s.wax)
+          return this.scene(
+            [17, 55],
+            'Collecting wax at Honeymead',
+            30,
+            'Pip buffs the rim with warm beeswax. Now even the sea spray will roll off.',
+            () => {
+              s.wax = 1
+              gain(w, 30)
+            },
+          )
+        if (!s.code)
+          return this.scene(
+            locals[3],
+            'Borrowing the signal book',
+            19,
+            'Kit · “Iona’s marked a page with a pressed flower. Here, take the whole book.”',
+            () => {
+              s.code = 1
+              w.time = Math.max(w.time, 1040)
+            },
+          )
+        return this.scene(
+          locals[1],
+          'Decoding the flashes with Iona',
+          29,
+          'Iona · “I’ve set the table every night since the storm. Old habit.”',
+          () => {
+            s.signal = 1
+            this.finishDay()
+          },
+        )
+      case 6:
+        if (!(s.lamp >= 3)) break
+        if (!s.fitted && has(w, lensCost))
+          return this.scene(
+            [43, 31],
+            'Setting the lens in the lantern',
+            31,
+            'Finch · “One crystal for each lamp. Now let’s see if she answers.”',
+            () => {
+              pay(w, lensCost)
+              s.fitted = 1
+              w.time = Math.max(w.time, 1110)
+            },
+          )
+        if (s.fitted)
+          return this.scene(
+            [43, 31],
+            'Sending three flashes south',
+            29,
+            'Out in the dark, a pinprick of gold appears. Then another. Then a third.',
+            () => {
+              s.lit = 1
+              this.finishDay()
+            },
+          )
+        break
+    }
+  }
+
   private make(id: number) {
     const w = this.w,
       r = recipes.find((r) => r.id === id)!
@@ -514,6 +864,7 @@ export class Routine {
       (kitchen ? 'Cooking ' : 'Crafting ') + items[id].toLowerCase(),
       id,
       () => {
+        w.stats[kitchen ? 'cooked' : 'crafted'] = w.day
         pay(w, r.cost)
         const qty = kitchen && w.perks.includes('Star press') ? 2 : 1
         gain(w, id, qty)
@@ -525,16 +876,36 @@ export class Routine {
   }
   private cottage() {
     const w = this.w
-    if (shift(w) === 46) {
-      for (const id of [34, 27, 17, 16]) {
+    if (w.chapter === 4 && !w.stats.packed) {
+      if (w.bag[16] && w.bag[17])
+        return this.scene(
+          [6, 7],
+          'Packing supper for Starwatch',
+          17,
+          'A loaf, a jar of jam and two spoons go into Gran’s old satchel.',
+          () => {
+            w.bag[16]--
+            w.bag[17]--
+            w.stats.packed = 1
+          },
+        )
+      if (!w.bag[16] && w.bag[8] >= 2) return this.make(16)!
+      if (!w.bag[17] && w.bag[14] >= 3) return this.make(17)!
+    }
+    if (w.stats.cooked !== w.day) {
+      for (const id of [34, 27, 17, 16].sort(
+        (a, b) => Number(this.reserve(b) > w.bag[b]) - Number(this.reserve(a) > w.bag[a]),
+      )) {
         if (w.bag[id] >= 4 && w.stats.cook >= 3) continue
+        if (recipes.find((r) => r.id === id)!.cost.some(([k, n]) => w.bag[k] - n < this.promised(k)))
+          continue
         const recipe = this.make(id)
         if (recipe) return recipe
       }
     }
-    if (shift(w) === 47) {
+    if (w.stats.crafted !== w.day) {
       const craft =
-        (w.stats.lamp || 0) + w.bag[29] < 3
+        w.chapter === 6 && (w.stats.lamp || 0) + w.bag[29] < 3
           ? this.make(29)
           : w.stats.lit && Object.keys(w.machines).length < 6 && !w.bag[28]
             ? this.make(28)
@@ -589,62 +960,180 @@ export class Routine {
         1,
       )
   }
-  plan(): Job {
-    const w = this.w,
-      i = shift(w)
-    if (w.room === 6) return this.cottage()
-    if (w.room) return this.mine()!
-    if (i < 18) return this.install() ?? this.garden()
-    if (i === 18) return this.barn()
-    if (i === 19) {
-      const cow = this.f.coins > 350 && w.cows < 2
-      const hen = this.f.coins > 200 && w.hens < 4
-      if (cow || hen)
-        return this.job([23, 15], cow ? 'Welcoming a cow' : 'Welcoming a hen', cow ? 21 : 20, () => {
-          this.f.coins -= cow ? 200 : 90
-          if (cow) w.cows++
-          else w.hens++
-          return cow ? 'Adopted a cow for Clover Barn.' : 'Adopted a hen for Clover Barn.'
-        })
-      if (this.f.upgrades.includes('cat'))
-        return this.job([11, 16], 'Petting the barn cat', 22, () => {
-          gain(w, 32)
-          return 'The barn cat brought home a wild mushroom.'
-        })
-      return this.garden()
-    }
-    if (i <= 25) {
-      const needs: Kind[][] = [
-        ['bush'],
-        ['stump', 'apple', 'oak'],
-        ['rock'],
-        ['oak', 'pine', 'stump'],
-        ['rock'],
-        w.stats.lit ? ['mushroom'] : ['bush'],
-      ]
-      return this.gather(needs[i - 20]) ?? this.garden()
-    }
-    if (i <= 27) return this.fish()
-    if (i <= 31) return this.visit([0, 2, 3, 1][i - 28])
-    if (i === 32) return this.market()
-    if (i === 33) return this.improvements()
-    if (i <= 35) return this.gather(i === 34 ? ['rock'] : ['oak', 'pine', 'apple']) ?? this.fish()
-    if (i <= 41) return this.mine() ?? this.fish()
-    if (i === 42) return this.fish()
-    if (i === 43) return this.beacon()
-    if (i === 44 && w.completedDay === w.day)
-      return this.job(
-        [43, 31],
-        'Celebrating Lantern Night',
-        29,
-        () => 'Shared a feast with the whole village.',
-      )
-    if (i === 44) return this.gather(['bush', 'mushroom']) ?? this.fish()
+  private home() {
     return this.job([13, 15], 'Heading home for supper', 16, () => {
       this.enter(6, 8, 9)
+      this.w.time = Math.max(this.w.time, 1180)
       return 'Arrived home at Starling Farm.'
     })
   }
+  private adoption() {
+    const w = this.w
+    const cow = this.f.coins > 350 && w.cows < 2,
+      hen = this.f.coins > 200 && w.hens < 4
+    if (cow || hen)
+      return this.job([23, 15], cow ? 'Welcoming a cow' : 'Welcoming a hen', cow ? 21 : 20, () => {
+        this.f.coins -= cow ? 200 : 90
+        if (cow) w.cows++
+        else w.hens++
+        w.stats.adopted = w.day
+        return cow ? 'Adopted a cow for Clover Barn.' : 'Adopted a hen for Clover Barn.'
+      })
+    if (this.f.upgrades.includes('cat') && w.day % 2 === 0)
+      return this.job([11, 16], 'Petting the barn cat', 22, () => {
+        gain(w, 32)
+        w.stats.adopted = w.day
+        return 'The barn cat brought home a wild mushroom.'
+      })
+  }
+  private supplies() {
+    const w = this.w,
+      s = w.stats
+    if (w.chapter === 2) {
+      if (!s.planks && w.bag[10] < 8)
+        return this.gather(['stump', 'oak', 'pine'], 'Cutting boards for the jetty')
+      if (!(s.crewCatch >= 2) || w.bag[13] + w.bag[26] < 2)
+        return this.fish('Fishing for the ferry crew')
+      return
+    }
+    // Choose local resources before crossing the river. Stop as soon as
+    // there is enough for the planned work, including the next workshop job.
+    if (w.chapter === 4 && !s.packed && w.bag[14] < 3 && !w.bag[17])
+      return this.gather(['bush'], 'Picking berries for Suri’s jam')
+    if (w.chapter === 6 && !(s.lamp >= 3)) {
+      if (w.bag[10] < 9) return this.gather(['stump', 'oak', 'pine'], 'Cutting wood for the lamps')
+      if (w.bag[14] < 3) return this.gather(['bush'], 'Picking berries for lamp oil')
+    }
+    if (w.chapter === 8) {
+      if (w.bag[32] < this.reserve(32)) return this.gather(['mushroom'], 'Foraging for Kit’s supper')
+      if (w.bag[14] < 3 && (w.bag[17] < 2 || !w.perks.includes('Silk line')))
+        return this.gather(['bush'], 'Picking berries for jam')
+    }
+    if (
+      w.bag[11] < (w.best ? 12 : 4) &&
+      (!w.stats.lit || w.perks.length < upgradesList.length || Object.keys(w.machines).length < 6)
+    )
+      return this.gather(
+        ['rock'],
+        w.best ? 'Quarrying stone for the mill' : 'Quarrying stone for the entrance',
+      )
+    if (
+      w.bag[10] < (w.best ? 12 : 6) &&
+      (w.perks.length < upgradesList.length || w.bag[10] < this.reserve(10))
+    )
+      return this.gather(
+        ['stump', 'oak', 'pine'],
+        w.best ? 'Gathering workshop timber' : 'Cutting supports for the mine',
+      )
+    if (
+      w.bag[13] < 3 &&
+      !w.perks.includes('Silk line') &&
+      w.chapter >= 3 &&
+      weather(w.day) === 'Clear' &&
+      w.time < 1080
+    )
+      return this.fish()
+  }
+  plan(): Job {
+    const w = this.w,
+      s = w.stats
+    if (w.room === 6) return this.cottage()
+    if (w.room) return this.mine()!
+    if (s.home === w.day) return this.home()
+    if (w.completedDay === w.day)
+      return this.scene(
+        [43, 31],
+        'Celebrating Lantern Night',
+        29,
+        'Tiny boats drift past, each carrying a candle in a nutshell.',
+        () => this.finishDay(),
+      )
+    if (s.returnDock || s.parcel || (w.chapter === 7 && s.outbound)) return this.voyage()
+    if (w.chapter === 0) {
+      const tin = this.story()
+      if (tin) return tin
+    }
+    if (w.collected !== w.day) {
+      const install = this.install()
+      if (install) return install
+      if (shift(w) < (weather(w.day) === 'Rain' ? 14 : 17)) {
+        const bed = this.garden()
+        if (bed) return bed
+      }
+      return this.barn()
+    }
+    if (s.adopted !== w.day && s.market !== w.day) {
+      const adoption = this.adoption()
+      if (adoption) return adoption
+    }
+    if (w.chapter === 2 || w.chapter === 5)
+      return (w.chapter === 2 ? this.supplies() : undefined) ?? this.story() ?? this.home()
+    if (s.market !== w.day) {
+      if (w.chapter >= 3 && w.chapter !== 7) {
+        const local = this.supplies()
+        if (local) return local
+      }
+      return this.market()
+    }
+    if (w.chapter <= 1) return this.story() ?? this.home()
+    if (w.chapter === 7) return this.voyage()
+    // On shipping days Pip takes the shortest route to the pier. On days
+    // spent sourcing goods there is time for personal visits and repairs.
+    if (
+      w.chapter === 8 &&
+      w.day % 7 === 0 &&
+      w.day - w.completedDay >= 7 &&
+      !has(w, deliveryFor(w).cost)
+    )
+      return this.festival()
+    const sailing = w.chapter === 8 && has(w, deliveryFor(w).cost)
+    const neighbor = [0, 1, 3, 2].find(
+      (i) => w.talked[i] !== w.day && (!closeFriends(w, i) || (!sailing && i === w.day % 4)),
+    )
+    if (neighbor !== undefined) return this.visit(neighbor)
+    if (s.mill !== w.day && w.perks.length < upgradesList.length) {
+      const mill = this.improvements()
+      if (mill) return mill
+    }
+    if (sailing) return this.voyage()
+    if (w.chapter < 8) {
+      const quest = this.story()
+      if (quest) return quest
+    }
+    if (
+      s.trip !== w.day &&
+      w.chapter >= 6 &&
+      (w.bag[12] < Math.max(this.reserve(12), w.perks.length < 6 ? 6 : 3) ||
+        (w.chapter === 8 && w.day % 9 === 0))
+    )
+      return this.mine() ?? this.home()
+    if (w.chapter === 8) {
+      const needCarp = w.bag[26] < this.reserve(26) || w.bag[33] < this.reserve(33)
+      if (needCarp && w.time < 1080 && weather(w.day) !== 'Rain')
+        return this.scene(
+          [48, 37],
+          'Setting out bait for moon carp',
+          4,
+          'Ollie · “Wait for the first star. You’ll see their scales before they bite.”',
+          () => {
+            w.time = 1090
+          },
+        )
+      if (needCarp) return this.fish()
+      if (
+        w.bag[30] < this.reserve(30) &&
+        s.honey !== w.day &&
+        (!w.perks.includes('Apiary') || w.bag[30] < this.promised(30))
+      )
+        return this.job([17, 55], 'Collecting honey for the post', 30, () => {
+          s.honey = w.day
+          gain(w, 30, 2)
+          return 'Collected two jars of honey at Honeymead.'
+        })
+    }
+    return this.home()
+  }
+
   complete(job: Job) {
     const w = this.w,
       day = w.day
@@ -653,7 +1142,7 @@ export class Routine {
     w.y = y
     w.facing = facing(x, y, ...job.tile)
     if (w.energy < 5) {
-      const snack = [16, 15, 14, 5].find((id) => w.bag[id] > 0)
+      const snack = [16, 15, 14, 5].find((id) => w.bag[id] > this.reserve(id))
       if (snack) w.bag[snack]--
       w.energy = Math.min(maxEnergy(w), w.energy + (snack ? 32 : 10))
     }
@@ -661,7 +1150,7 @@ export class Routine {
     const result = job.finish()
     if (w.day === day) {
       count(w, 'shift')
-      w.time = Math.min(1439, Math.max(w.time, 360 + shift(w) * 22))
+      w.time = Math.min(1439, Math.max(w.time, 420 + shift(w) * 24))
     }
     this.f.crops = w.bag.slice(5, 10).reduce((a, b) => a + b, 0)
     count(w, 'played', job.duration)
@@ -670,7 +1159,7 @@ export class Routine {
       const chapter = chapters[w.chapter++]
       this.f.coins += chapter.gold
       this.f.xp += 40
-      record(w, 'Completed “' + chapter.name + '”.')
+      record(w, chapter.ending)
       return result + ' Chapter complete · ' + chapter.name + ' (+' + chapter.gold + ' coins, +40 XP).'
     }
     return result

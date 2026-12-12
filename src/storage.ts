@@ -66,6 +66,16 @@ export function decode(raw: string): Data {
     farm.elapsed = 0
     if (farm.crops > 0) world.bag[5] += farm.crops
   }
+  // v0.3 used fixed appointments. Keep finished chapters, inventory, and
+  // shipment totals. Begin the new correspondence with the first letter.
+  if (!world.stats.postEdition) {
+    world.stats.postEdition = 1
+    farm.elapsed = 0
+    if (world.chapter >= 6) world.stats.signal = 1
+    if (world.chapter >= 7) world.stats.fitted = 1
+    if (world.chapter >= 8) world.stats.homecoming = 1
+    if (world.room > 0 && world.room < 6) world.stats.market = world.day
+  }
   return { ...workspace, farm: { ...farm, world } }
 }
 export async function load(): Promise<Data> {

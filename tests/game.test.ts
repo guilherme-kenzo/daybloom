@@ -86,7 +86,7 @@ test('task rewards accelerate the current path without losing the route or payin
   assert.equal(advance(farm, 3500).turn, 1)
   assert.deepEqual(decode(JSON.stringify({ ...data, farm })).farm, farm)
 })
-test('the whole story, automation, seasons and all four shipping routes run with no clicks', () => {
+test('the whole story, automation, seasons and all seven delivery episodes run with no clicks', () => {
   const farm = newFarm(0),
     r = new Routine(farm)
   const w = farm.world
@@ -101,7 +101,8 @@ test('the whole story, automation, seasons and all four shipping routes run with
       y = w.y
     for (const [a, b] of job.route) {
       assert.equal(Math.abs(a - x) + Math.abs(b - y), 1)
-      assert.ok(grid.open(a, b))
+      if (job.boat) assert.ok(['water', 'pier'].includes(ground(a, b)))
+      else assert.ok(grid.open(a, b))
       x = a
       y = b
     }
@@ -118,7 +119,7 @@ test('the whole story, automation, seasons and all four shipping routes run with
   assert.equal(w.stats.item31, 5)
   assert.equal(w.stats.lamp, 3)
   assert.equal(w.stats.lit, 1)
-  assert.ok(w.stats.shipments >= 4)
+  assert.ok(w.stats.shipments >= 14)
   assert.ok(w.stats.festival > 1)
   assert.equal(rooms.size, 7)
   assert.equal(seasons.size, 4)
@@ -157,4 +158,91 @@ test('a pause midway through a trip freezes both location and wear until resumed
   assert.equal(f.turn, 0)
   assert.equal(f.last - f.progressAt, 100)
   assert.equal(advance({ ...f, paused: false }, f.last + 5000).turn, 1)
+})
+
+test('past farm totals cannot substitute for hearing the story or performing a repair', () => {
+  const f = newFarm(0),
+    r = new Routine(f),
+    w = f.world
+  Object.assign(w.stats, {
+    sale: 500,
+    met: 4,
+    fish: 40,
+    order: 30,
+    gift: 500,
+    feed: 500,
+    cook: 500,
+    item10: 800,
+    lamp: 3,
+  })
+  const ends: string[] = []
+  for (let i = 0; i < 850 && w.chapter < 8; i++) {
+    const j = r.plan()
+    const before = w.chapter
+    r.complete(j)
+    if (w.chapter !== before) ends.push(j.label)
+  }
+  assert.deepEqual(ends, [
+    'Trying Gran’s key at the well',
+    'Reading the ferry log',
+    'Serving the crew lunch',
+    'Tracing the shards with Finch',
+    'Collecting the mended lens',
+    'Decoding the flashes with Iona',
+    'Sending three flashes south',
+    'Ringing the ferry bell',
+  ])
+  assert.equal(w.stats.introductions, 4)
+  assert.equal(w.stats.crewCatch, 2)
+  assert.equal(w.stats.crossings, 2)
+})
+
+test('an existing Lantern Night save starts the new mail route, keeping prior income and shipments', () => {
+  const data = starter(0),
+    r = new Routine(data.farm)
+  while (data.farm.world.chapter < 8 && data.farm.turn < 850) r.complete(r.plan())
+  const w = data.farm.world
+  delete w.stats.postEdition
+  delete w.stats.signal
+  w.stats.shipments = 33
+  const copy = decode(JSON.stringify(data))
+  assert.deepEqual(copy.farm.world.bag, w.bag)
+  assert.equal(copy.farm.coins, data.farm.coins)
+  assert.equal(copy.farm.world.stats.signal, 1)
+  const later = advance(copy.farm, HOUR)
+  assert.ok(later.world.stats.letters >= 7)
+  assert.equal(later.world.stats.shipments, 33 + later.world.stats.letters)
+})
+
+test('a saved crossing resumes afloat and the recipient gets the parcel only after the errand', () => {
+  const f = newFarm(0),
+    r = new Routine(f),
+    w = f.world
+  for (let i = 0; i < 1200; i++) {
+    const job = r.plan()
+    if (job.boat && w.stats.parcel) {
+      f.elapsed = job.walk / 2
+      const restored = decode(JSON.stringify({ ...starter(0), farm: f })).farm
+      const v = new View(restored)
+      v.sample(0, 'auto', true)
+      assert.equal(ground(v.w.x, v.w.y), 'water')
+      assert.equal(v.job.boat, true)
+      const paid = f.coins
+      const route = new Routine(restored)
+      route.complete(route.plan())
+      assert.equal(route.w.stats.arrived, 1)
+      assert.equal(route.w.stats.letters || 0, 0)
+      route.complete(route.plan())
+      assert.equal(route.w.stats.errand, 1)
+      assert.equal(restored.coins, paid)
+      route.complete(route.plan())
+      assert.equal(route.w.stats.letters, 1)
+      assert.equal(restored.coins, paid + 600)
+      assert.equal(route.w.stats.parcel, 0)
+      assert.equal(route.w.stats.returnDock, 1)
+      return
+    }
+    r.complete(job)
+  }
+  assert.fail('the first crossing was never scheduled')
 })

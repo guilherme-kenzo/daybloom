@@ -3,17 +3,8 @@ import { ChevronsRight, Pause, Play, ChevronUp, CloudRain, Snowflake, Sun, Moon 
 import { condition, pace, upgrades, type Farm } from './farm'
 import { View } from './game/view'
 import { Painter, loadArt } from './game/paint'
-import {
-  chapters,
-  cargo,
-  skills,
-  items,
-  people,
-  weather,
-  seasons,
-  seasonsOf,
-  favors,
-} from './game/state'
+import { skills, items, people, weather, seasons, seasonsOf, favors } from './game/state'
+import { chapters, deliveryFor } from './game/story'
 import { region } from './game/map'
 import { sprite, iconStyle } from './game/art'
 import type { Data } from './model'
@@ -212,7 +203,7 @@ export function Journal({ farm, buy }: { farm: Farm; buy: (id: string) => void }
   const [tab, changeTab] = useState(0)
   const w = farm.world
   const chapter = chapters[w.chapter]
-  const delivery = cargo[(w.stats.shipments || 0) % cargo.length]
+  const delivery = deliveryFor(w)
   return (
     <div className="journal">
       <div className="farm-tabs">

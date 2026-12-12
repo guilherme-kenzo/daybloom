@@ -1,6 +1,4 @@
-import { grid, ground, hash } from './map'
-import type { World } from './state'
-import { seasonsOf } from './state'
+import { width, height, ground, hash } from './map'
 export const T = 32
 type C = CanvasRenderingContext2D
 export const grass = [
@@ -35,19 +33,35 @@ function bloom(c: C, x: number, y: number, v: number) {
   box(c, x - 1, y - 2, 3, 4, col)
   box(c, x, y, 1, 1, '#ed822d')
 }
-export function terrain(world: World) {
+// Stream small patches around the camera. A season change never has to
+// rasterize the entire coast on the main thread before the first frame.
+const chunk = 8
+const g = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => ground(x, y)))
+const patches = new Map<string, HTMLCanvasElement>()
+export function paintGround(c: C, season: number, x0: number, y0: number, w: number, h: number) {
+  for (let y = Math.floor(y0 / chunk) * chunk; y < y0 + h + 0.1 && y < height; y += chunk)
+    for (let x = Math.floor(x0 / chunk) * chunk; x < x0 + w + 0.1 && x < width; x += chunk) {
+      const key = season + ',' + x + ',' + y
+      let surface = patches.get(key)
+      if (!surface) surface = terrain(season, x, y)
+      patches.delete(key)
+      patches.set(key, surface)
+      if (patches.size > 80) patches.delete(patches.keys().next().value!)
+      c.drawImage(surface, x * T, y * T)
+    }
+}
+function terrain(season: number, left: number, top: number) {
   const surface = document.createElement('canvas')
-  const [w, h] = grid(world.room)
-  surface.width = w * T
-  surface.height = h * T
+  surface.width = surface.height = chunk * T
+  const w = left + chunk,
+    h = top + chunk
   const c = surface.getContext('2d')!
-  if (world.room) return surface
-  const pal = grass[seasonsOf(world.day)]
-  const g = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => ground(x, y)))
+  c.translate(-left * T, -top * T)
+  const pal = grass[season]
   const land = (x: number, y: number) => g[Math.round(y)]?.[Math.round(x)] || 'grass'
   // Blended tile borders are built once, at a fixed pixel scale.
-  for (let y = 0; y < h * T; y += 2)
-    for (let x = 0; x < w * T; x += 2) {
+  for (let y = top * T; y < h * T; y += 2)
+    for (let x = left * T; x < w * T; x += 2) {
       const n = hash(x, y),
         a = x / T - 0.5,
         b = y / T - 0.5
@@ -91,8 +105,8 @@ export function terrain(world: World) {
       } else if (type === 'grass' && edge('grass', 0.075)) col = pal[4]
       box(c, x, y, 2, 2, col)
     }
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
+  for (let y = top; y < h; y++)
+    for (let x = left; x < w; x++) {
       const X = x * T,
         Y = y * T,
         n = hash(x, y),

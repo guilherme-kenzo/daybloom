@@ -99,52 +99,6 @@ export const favors = [
   'One extra crystal per vein',
 ]
 export const closeFriends = (w: World, i: number) => w.bonds[i] >= 10
-export const cargo: { name: string; destination: string; cost: Cost; gold: number; story: string }[] = [
-  {
-    name: 'The orchard route',
-    destination: 'Rosebank',
-    cost: [
-      [5, 6],
-      [7, 4],
-      [17, 1],
-    ],
-    gold: 600,
-    story: 'The orchard school would love a picnic basket for its first outing.',
-  },
-  {
-    name: 'A winter pantry',
-    destination: 'Fir Hollow',
-    cost: [
-      [16, 3],
-      [27, 2],
-      [9, 2],
-    ],
-    gold: 850,
-    story: 'The lighthouse keepers are stocking their pantry before the next storm.',
-  },
-  {
-    name: 'A constellation',
-    destination: 'Tidepool Bay',
-    cost: [
-      [33, 1],
-      [26, 3],
-      [12, 4],
-    ],
-    gold: 1200,
-    story: 'The coastal guild is making a stained glass map of the night sky.',
-  },
-  {
-    name: 'An evening feast',
-    destination: 'Bramblewick',
-    cost: [
-      [34, 2],
-      [30, 2],
-      [32, 4],
-    ],
-    gold: 1400,
-    story: 'The village is hosting a supper for friends from both shores.',
-  },
-]
 export const seasonsOf = (day: number) => Math.floor((day - 1) / 7) % 4
 export const weather = (day: number) =>
   day % 5 === 3 || day % 7 === 6 ? (seasonsOf(day) === 3 ? 'Snow' : 'Rain') : 'Clear'
@@ -152,14 +106,13 @@ export const key = (x: number, y: number) => x + ',' + y
 export const point = (id: string) => id.split(',').map(Number) as [number, number]
 export const num = z.number().int().nonnegative()
 const numbers = z.array(num)
-const pos = num.max(111)
 export const worldSchema = z.object({
   day: num.min(1),
   time: z.number().min(360).max(1440),
   energy: num.max(200),
   water: num.max(50),
-  x: pos,
-  y: pos,
+  x: num.max(111),
+  y: num.max(71),
   room: num.max(6),
   facing: num.max(3),
   seed: num.max(4),
@@ -238,7 +191,7 @@ export function newWorld(): World {
     given: four(),
     requests: four(),
     chapter: 0,
-    stats: { shift: 0 },
+    stats: { shift: 0, postEdition: 1 },
     perks: [],
     mine: 0,
     best: 0,
@@ -249,7 +202,7 @@ export function newWorld(): World {
     pet: 0,
     autoTicks: 0,
     completedDay: 0,
-    history: ['Pip inherited Starling Farm and the key to a long-dark lantern.'],
+    history: ['Under the doormat, Pip found a little brass key tied to a packet of carrot seeds.'],
     sound: true,
   }
 }
@@ -295,7 +248,7 @@ export function nextDay(w: World, late = false) {
   if (w.perks.includes('Apiary')) gain(w, 30)
   if (closeFriends(w, 0)) w.seeds[w.day % 5] += 2
   if (closeFriends(w, 1)) gain(w, 16)
-  record(w, late ? 'Pip came home after midnight.' : 'A new morning at Starling Farm.')
+  if (late) record(w, 'Pip came home after midnight.')
 }
 export const people = [
   {
@@ -304,7 +257,7 @@ export const people = [
     likes: 7,
     lines: [
       'My grandmother planted the first cherry by the river. I still save her seeds in blue envelopes.',
-      'Water your beds before bed. Rain takes care of every plot outdoors.',
+      'I can tell when it’s going to rain. Every last ant climbs the bean poles.',
       'I found the pattern for the lantern glass in Grandma’s seed book. Little stars, all in a row.',
     ],
     orders: [
@@ -319,7 +272,7 @@ export const people = [
     likes: 30,
     lines: [
       'I open the oven before dawn. Follow the cinnamon up the path and you’ll find me.',
-      'Two sheaves of wheat make a loaf. You can use the stove in your cottage.',
+      'My first loaf came out hard as a brick. It still holds the kitchen door open.',
       'The night we light the beacon, I’m baking a cake big enough for both banks.',
     ],
     orders: [
@@ -333,9 +286,9 @@ export const people = [
     job: 'Ferryman',
     likes: 16,
     lines: [
-      'The old river route used to sparkle all the way home. Now it’s dark past the last bend.',
+      'The river looks like silver thread from up on the hill. Down here it gets in your socks.',
       'I fish below the western pier. Moon carp bite around sundown and on rainy days.',
-      'I’ve kept my boat ready. Once that lantern shines, we can run the night crossing again.',
+      'I painted the boat red so people could see it through the fog. Took three coats.',
     ],
     orders: [
       [13, 2],
@@ -348,8 +301,8 @@ export const people = [
     job: 'Crystal smith',
     likes: 12,
     lines: [
-      'The lens above the river cracked in a storm. The five shards fell into the old mine.',
-      'Break three rocks to uncover the next ladder. Check the gilded chest on every floor.',
+      'My dad kept a bit of the sky in each of his five strongboxes.',
+      'If you hear singing down there it’s probably me. The echoes do the high bits.',
       'A crystal remembers sunlight even underground. That’s how our beacon keeps burning.',
     ],
     orders: [
@@ -415,7 +368,7 @@ export const upgradesList: { name: string; effect: string; cost: Cost; gold: num
   },
   {
     name: 'Silk line',
-    effect: 'A wider fishing target and better pearl odds.',
+    effect: 'Find a pearl every other catch.',
     cost: [
       [13, 3],
       [14, 2],
@@ -450,92 +403,6 @@ export const upgradesList: { name: string; effect: string; cost: Cost; gold: num
     gold: 300,
   },
 ]
-interface Chapter {
-  name: string
-  story: string
-  goals: [string, string, number][]
-  gold: number
-}
-export const chapters: Chapter[] = [
-  {
-    name: 'A fresh start',
-    story:
-      'Pip inherited a cottage and a neglected garden. The first spring harvest will help the farm take root.',
-    goals: [
-      ['harvest', 'Ripe crops harvested', 3],
-      ['plant', 'Seeds planted', 2],
-      ['water', 'Plots watered', 2],
-    ],
-    gold: 60,
-  },
-  {
-    name: 'Across the river',
-    story:
-      'Pip is taking the harvest east across the bridge. Someone in Bramblewick remembers why the old beacon went dark.',
-    goals: [
-      ['met', 'Neighbors met', 4],
-      ['sale', 'Market sales', 3],
-    ],
-    gold: 85,
-  },
-  {
-    name: 'The last ferry',
-    story:
-      'Ollie needs timber for the ferry and a basket of fresh fish for the crew. Pip knows a good spot near the bridge.',
-    goals: [
-      ['fish', 'Fish caught', 2],
-      ['item10', 'Timber gathered', 8],
-    ],
-    gold: 90,
-  },
-  {
-    name: 'Five lost stars',
-    story:
-      'Finch spotted a golden chest in the mine. Pip is searching the five chambers for the lost pieces of the beacon.',
-    goals: [['item31', 'Star fragments found', 5]],
-    gold: 180,
-  },
-  {
-    name: 'New roots',
-    story: 'Pip promised Maple a basket of eggs and three homemade dishes for the village supper.',
-    goals: [
-      ['feed', 'Barn meals', 2],
-      ['cook', 'Dishes cooked', 3],
-      ['item15', 'Eggs collected', 1],
-    ],
-    gold: 100,
-  },
-  {
-    name: 'An open door',
-    story:
-      'The villagers are pitching in. Pip is making deliveries and leaving small gifts on their doorsteps.',
-    goals: [
-      ['order', 'Orders delivered', 3],
-      ['gift', 'Gifts given', 4],
-    ],
-    gold: 120,
-  },
-  {
-    name: 'Light the way',
-    story:
-      'Pip is building garden lamps to guide the way home. Three sun crystals and five star fragments will bring the beacon back to life.',
-    goals: [
-      ['lamp', 'Lamps installed', 3],
-      ['lit', 'Beacon restored', 1],
-    ],
-    gold: 250,
-  },
-  {
-    name: 'Lantern night',
-    story:
-      'As the sun sets, Pip will ring the ferry bell and the village will gather for Lantern Night.',
-    goals: [['festival', 'Festivals held', 1]],
-    gold: 500,
-  },
-]
-export function chapterReady(w: World) {
-  return !!chapters[w.chapter]?.goals.every(([k, , n]) => (w.stats[k] || 0) >= n)
-}
 export function award(f: Farm, w: World, skill: number, points: number) {
   w.skills[skill] += points
   f.xp += points

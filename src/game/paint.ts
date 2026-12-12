@@ -1,7 +1,8 @@
 import { sheets, sprite, type Sheet } from './art'
-import { box, oval, terrain, T } from './terrain'
-import { animals, ground, hash, type Thing, type XY, type Kind } from './map'
+import { box, oval, paintGround, T } from './terrain'
+import { animals, ground, hash, docks, type Thing, type XY, type Kind } from './map'
 import { point, ready, crops, icons, seasonsOf, weather } from './state'
+import { deliveryFor } from './story'
 import type { View } from './view'
 
 type Draw = [number, () => void]
@@ -57,7 +58,9 @@ function floorOf(game: View) {
   const w = game.w
   const id = w.room === 6 ? 5 : w.room ? 4 : seasonsOf(w.day)
   if (!cache.has(id)) {
-    const surface = terrain(w)
+    const surface = document.createElement('canvas')
+    surface.width = game.map.width * T
+    surface.height = game.map.height * T
     if (w.room) {
       const ctx = surface.getContext('2d')!
       ctx.drawImage(w.room === 6 ? textures.room : textures.mine, 0, 0, surface.width, surface.height)
@@ -159,31 +162,43 @@ export class Painter {
     c.fillStyle = col
     c.fillText(label, x, y)
   }
-  landing(now: number, night: boolean) {
+  ferry(now: number, x: number, y: number, aboard: boolean) {
     const c = this.c,
-      w = this.game.w,
-      festival = w.completedDay === w.day
-    const u = now / 1000
-    // The ferry comes to the cove at Lantern Landing once the route reopens.
-    const x = (51 + 5.1 * Math.cos(u * 0.21)) * T,
-      y = 38.3 * T + Math.sin(u * 1.9) * 3
-    oval(c, x, y, 44, 9, '#14234372')
-    for (let i = 0; i < 8; i++) {
+      w = this.game.w
+    const east = (aboard && this.game.job.tile[0] > w.x) || (aboard && this.game.f.world.x === 48)
+    const dir = east ? 1 : -1
+    y += Math.sin(now * 0.0023) * 2.8
+    oval(c, x, y - 3, 58, 9, '#14234372')
+    for (let i = 0; i < 10; i++) {
+      const t = (i * 0.1 + now * 0.00055) % 1
+      const wake = aboard ? dir * (47 + t * 48) : 0
       box(
         c,
-        x - 34 + Math.cos(u + i) * 9,
-        y + 4 + i * 4,
-        46 - i * 3,
+        x - wake - 18 + Math.sin(now * 0.002 + i) * 8,
+        y + i * 2,
+        27 - i * 2,
         2,
-        night ? '#ffd17c87' : '#97e5d579',
+        i % 3 ? '#b9ffedd1' : '#ffd17c87',
       )
     }
-    this.draw('harbor', 9, x, y, 102, 70, Math.sin(u * 0.21) < 0)
-    if (night) {
-      this.glow(x - 36, y - 42, 36)
-      this.glow(x + 37, y - 42, 36)
+    this.draw('harbor', 9, x, y, 155, 110, east)
+    if (aboard) {
+      c.save()
+      c.beginPath()
+      c.rect(x - 32, y - 67, 64, 22)
+      c.clip()
+      const hasGuest = w.chapter === 7 && w.stats.passenger
+      this.draw('people', 0, x + (hasGuest ? 14 : 0), y - 30, 34, 42)
+      if (hasGuest) this.draw('horizons', 13, x - 14, y - 31, 28, 36)
+      c.restore()
+      if (w.stats.parcel) this.draw('harbor', 11, x - 39 * dir, y - 34, 30, 28)
     }
-    if (!festival) return
+    this.glow(x - 52, y - 62, 34)
+    this.glow(x + 52, y - 62, 34)
+  }
+  landing(now: number) {
+    const c = this.c,
+      u = now / 1000
     for (let i = 0; i < 25; i++) {
       const t = (u * 0.068 + hash(i, 13)) % 1
       const lx = (33 + hash(i, 81) * 21) * T + Math.sin(u + i) * 6,
@@ -228,7 +243,6 @@ export class Painter {
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
     }
-    const base = floorOf(g)
     const outdoor = w.room === 0,
       home = w.room === 6,
       night = g.light >= 1080
@@ -242,9 +256,9 @@ export class Painter {
       H = height / s
     const cx =
       g.px + 0.5 - limit(g.px - 18, -6, 6) * Math.max(0, 1 - Math.max(0, Math.abs(g.px - 18) - 6) / 12)
-    const yardBias = limit(1 - Math.abs(g.py - 18) / 10, 0, 1)
+    const yardBias = limit(1 - Math.abs(g.py - 18) / 10, 0, 1) * limit((35 - g.px) / 9, 0, 1)
     const cy = outdoor
-      ? g.py - 0.25 - (1.35 + limit((g.py - 18) * 0.8, -2.3, 1.9)) * yardBias
+      ? g.py - 1.4 - (0.25 + limit((g.py - 18) * 0.8, -2.3, 1.9)) * yardBias
       : g.py - 0.5
     const x0 = limit(outdoor ? cx - W / 2 : (g.map.width - W) / 2, 0, g.map.width - W)
     const y0 = limit(cy - H / 2, 0, g.map.height - H)
@@ -254,7 +268,9 @@ export class Painter {
     c.scale(s / T, s / T)
     c.translate(-Math.round(x0 * T), -Math.round(y0 * T))
     c.imageSmoothingEnabled = false
-    if (!outdoor) {
+    if (outdoor) paintGround(c, season, x0, y0, W, H)
+    else {
+      const base = floorOf(g)
       const sky = c.createRadialGradient(
         base.width / 2,
         base.height / 2,
@@ -267,16 +283,16 @@ export class Painter {
       sky.addColorStop(1, '#1e1523')
       c.fillStyle = sky
       c.fillRect(x0 * T - 1, y0 * T - 1, W * T + 3, H * T + 3)
-    }
-    c.drawImage(base, 0, 0)
-    if (w.mine) {
-      const colors = ['', '#f4b4480c', '#288acb22', '#19ddbd19', '#c969de20', '#f2477028']
-      box(c, 0, 0, base.width, base.height, colors[w.mine])
-      for (let i = 0; i < 60; i++) {
-        const x = hash(i, w.mine) * base.width,
-          y = hash(i, 17) * (base.height - 40) + 20
-        if ((i + 1) % 4 === 0) this.glow(x, y, 8, '#56cfd566')
-        box(c, x, y + Math.sin(i + now / 600) * 6, 1, 2, '#bdf8e8ac')
+      c.drawImage(base, 0, 0)
+      if (w.mine) {
+        const colors = ['', '#f4b4480c', '#288acb22', '#19ddbd19', '#c969de20', '#f2477028']
+        box(c, 0, 0, base.width, base.height, colors[w.mine])
+        for (let i = 0; i < 60; i++) {
+          const x = hash(i, w.mine) * base.width,
+            y = hash(i, 17) * (base.height - 40) + 20
+          if ((i + 1) % 4 === 0) this.glow(x, y, 8, '#56cfd566')
+          box(c, x, y + Math.sin(i + now / 600) * 6, 1, 2, '#bdf8e8ac')
+        }
       }
     }
     const inside = (x: number, y: number) =>
@@ -320,6 +336,32 @@ export class Painter {
         oval(c, a, b, ship ? 38 : 12, 5, '#06417061')
         this.draw('horizons', ship ? 10 : 8, a, b, ship ? 85 : 25, ship ? 80 : 36)
         if (!ship && w.stats.lit) lights.push([a, b - 29])
+      }
+      if (!w.stats.planks && w.chapter < 3) {
+        for (let i = 0; i < 4; i++) box(c, 47 * T + i * 21, 36 * T + (i % 2) * 13, 14, 9, '#643b2e')
+      }
+      if (w.stats.letters >= 5 || (w.stats.letters === 4 && w.stats.errand)) {
+        for (const x of [67, 76, 96, 46, 77]) {
+          const y = x === 67 ? 25 : x === 76 ? 14 : x === 96 ? 29 : 55
+          for (let i = -5; i <= 5; i++) {
+            const ax = pos(x + i * 0.41),
+              ay = pos(y) - 82 + Math.cos(i * 0.3) * 15 + Math.sin(now * 0.002 + i) * 2
+            box(c, ax - 8, ay, 15, 2, '#603639')
+            for (let n = 0; n < 5; n++)
+              box(
+                c,
+                ax - 5 + n,
+                ay + 2 * n,
+                11 - n * 2,
+                2,
+                ['#65dafc', '#ffdd69', '#f98186'][(i + 6) % 3],
+              )
+          }
+        }
+      }
+      if (w.stats.signal && inside(77, 54) && night) {
+        const flash = (now / 580) % 8
+        if (flash < 5 && flash % 2 < 0.8) this.glow(pos(77), pos(54) - 150, 188, '#fff4b891')
       }
       for (const [k, p] of Object.entries(w.plots)) {
         const [x, y] = point(k)
@@ -460,9 +502,26 @@ export class Painter {
     const px = pos(g.px),
       py = pos(g.py) + 11,
       moving = g.moving
+    const sailing = g.job.boat && !g.broken
+    if (outdoor && w.stats.lit && !sailing) {
+      const moored =
+        w.stats.returnDock ||
+        (w.stats.arrived
+          ? deliveryFor(w).dock
+          : w.chapter === 7 && w.stats.outbound && !w.stats.homecoming
+            ? 2
+            : 0)
+      const [x, y] = docks[moored],
+        dy = moored === 2 ? -1 : 1
+      if (inside(x, y)) draw.push([y + dy, () => this.ferry(now, pos(x), pos(y + dy) + 23, false)])
+    }
     draw.push([
       g.py + 0.38,
       () => {
+        if (sailing) {
+          this.ferry(now, px, py + 18, true)
+          return
+        }
         const face = w.facing
         const frame = (face === 2 ? 8 : face === 0 ? 0 : 4) + (moving ? Math.floor(now / 113) % 4 : 0)
         const swing = now - g.swing < 280 && g.swing > 0
@@ -577,7 +636,7 @@ export class Painter {
       if (w.mine) this.glow(px, py - 12, 74, '#ffc56540')
       c.restore()
     }
-    if (outdoor && w.stats.lit && inside(43, 32)) this.landing(now, night)
+    if (outdoor && w.completedDay === w.day && inside(43, 32)) this.landing(now)
     if (outdoor) {
       const snow = weather(w.day) === 'Snow'
       for (let i = 0; i < (rain ? 200 : 35); i++) {
@@ -622,7 +681,7 @@ export class Painter {
       }
       c.restore()
     }
-    if (g.bubble) {
+    if (g.bubble && !sailing && !g.job.line) {
       const y = py - 62 + Math.sin(now / 420) * 1.6
       oval(c, px, y - 9, 13, 13, '#522e35')
       oval(c, px, y - 10, 12, 12, '#fff4d0')
