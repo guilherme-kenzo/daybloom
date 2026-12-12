@@ -1,18 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight, Download, Search, Trash2, Upload, X } from 'lucide-react'
-import {
-  clearSamples,
-  colors,
-  day,
-  labelDate,
-  priorities,
-  statusNames,
-  statuses,
-  type Data,
-  type Project,
-  type Task,
-} from './model'
+import { clearSamples, colors, day, labelDate, type Data, type Project, type Task } from './model'
 import { exportData, importData } from './storage'
+import { Picker, statusOptions, priorityOptions, projectOptions } from './Picker'
 import { ProjectBadge } from './Tasks'
 import { Pixel } from './FarmView'
 
@@ -74,11 +64,14 @@ export function TaskEditor({
   del: () => void
 }) {
   const [t, set] = useState(initial)
+  const today = day(new Date(data.farm.last))
+  const tomorrow = day(new Date(data.farm.last), 1)
   const existing = data.tasks.some((o) => o.id === initial.id)
   const patch = (v: Partial<Task>) => set({ ...t, ...v })
   const [confirm, setConfirm] = useState(false)
   return (
     <form
+      className="task-editor"
       onSubmit={(e) => {
         e.preventDefault()
         if (t.title.trim()) save(t)
@@ -87,56 +80,57 @@ export function TaskEditor({
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.requestSubmit()
       }}
     >
-      <input
-        className="title-input"
-        aria-label="Task title"
-        value={t.title}
-        placeholder="Task title"
-        maxLength={300}
-        required
-        onChange={(e) => patch({ title: e.target.value })}
-      />
-      <textarea
-        aria-label="Notes"
-        rows={3}
-        placeholder="Add notes…"
-        value={t.notes}
-        maxLength={20000}
-        onChange={(e) => patch({ notes: e.target.value })}
-      />
+      <div className="task-copy">
+        <input
+          className="title-input"
+          aria-label="Task title"
+          value={t.title}
+          placeholder="Task title"
+          maxLength={300}
+          required
+          onChange={(e) => patch({ title: e.target.value })}
+        />
+        <textarea
+          aria-label="Notes"
+          rows={3}
+          placeholder="Add notes…"
+          value={t.notes}
+          maxLength={20000}
+          onChange={(e) => patch({ notes: e.target.value })}
+        />
+      </div>
       <div className="fields">
-        <label>
+        <div className="field">
           Status
-          <select
-            aria-label="Status"
+          <Picker
+            label="Status"
             value={t.status}
-            onChange={(e) => patch({ status: e.target.value as Task['status'] })}
-          >
-            {statuses.map((s) => (
-              <option key={s} value={s}>
-                {statusNames[s]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
+            options={statusOptions}
+            onChange={(status) => patch({ status })}
+          />
+        </div>
+        <div className="field">
+          Priority
+          <Picker
+            label="Priority"
+            value={t.priority}
+            options={priorityOptions()}
+            onChange={(priority) => patch({ priority })}
+          />
+        </div>
+        <div className="field project-field">
           Project
-          <select
-            aria-label="Project"
+          <Picker
+            label="Project"
             value={t.project}
-            onChange={(e) => patch({ project: e.target.value })}
-          >
-            <option value="">No project</option>
-            {data.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={projectOptions(data.projects)}
+            onChange={(project) => patch({ project })}
+          />
+        </div>
         <label>
           Due date
           <input
+            aria-label="Due date"
             type="date"
             value={t.date}
             min="0001-01-01"
@@ -146,27 +140,41 @@ export function TaskEditor({
         </label>
         <label>
           Time
-          <input
-            type="time"
-            disabled={!t.date}
-            value={t.time}
-            onChange={(e) => patch({ time: e.target.value })}
-          />
+          <span className={'time-box ' + (!t.time ? 'no-time' : '')}>
+            <input
+              type="time"
+              aria-label="Time"
+              disabled={!t.date}
+              value={t.time}
+              onChange={(e) => patch({ time: e.target.value })}
+            />
+            {!t.time && <span aria-hidden>{t.date ? 'Add time' : 'Choose a date first'}</span>}
+          </span>
         </label>
-        <label>
-          Priority
-          <select
-            aria-label="Priority"
-            value={t.priority}
-            onChange={(e) => patch({ priority: +e.target.value })}
+      </div>
+      <div className="short-dates" role="group" aria-label="Schedule">
+        {(
+          [
+            [today, 'Today'],
+            [tomorrow, 'Tomorrow'],
+            ['', 'No date'],
+          ] as const
+        ).map(([date, label]) => (
+          <button
+            type="button"
+            key={label}
+            aria-pressed={t.date === date}
+            onClick={() => patch({ date, time: date ? t.time : '' })}
           >
-            {priorities.map((p, i) => (
-              <option key={p} value={i}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </label>
+            {label}
+          </button>
+        ))}
+        {t.time && (
+          <button type="button" className="clear-time" onClick={() => patch({ time: '' })}>
+            <X size={13} />
+            Clear time
+          </button>
+        )}
       </div>
       <div className="actions">
         {existing && (
@@ -196,21 +204,22 @@ export function GoalEditor({
 }: {
   data: Data
   date: string
-  save: (date: string, text: string) => void
+  save: (goals: [string, string][]) => void
 }) {
   const [current, setCurrent] = useState(date)
-  const [text, setText] = useState(data.goals[current] || '')
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const text = drafts[current] ?? data.goals[current] ?? ''
+  const changes = Object.entries(drafts).filter(
+    ([date, value]) => value.trim() !== (data.goals[date] ?? ''),
+  )
   function go(d: string) {
-    if (d) {
-      setCurrent(d)
-      setText(data.goals[d] || '')
-    }
+    if (d) setCurrent(d)
   }
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        save(current, text)
+        save(changes.length ? changes : [[current, text]])
       }}
     >
       <textarea
@@ -219,7 +228,7 @@ export function GoalEditor({
         placeholder="What would make this a good day?"
         value={text}
         rows={4}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => setDrafts({ ...drafts, [current]: e.target.value })}
       />
       <div className="goal-date">
         <button
@@ -239,7 +248,9 @@ export function GoalEditor({
         >
           <ChevronRight size={16} />
         </button>
-        <button className="primary">Save goal</button>
+        <button className="primary">
+          {changes.length > 1 ? 'Save ' + changes.length + ' goals' : 'Save goal'}
+        </button>
       </div>
     </form>
   )

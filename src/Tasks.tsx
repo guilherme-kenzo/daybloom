@@ -14,12 +14,13 @@ import {
   Copy,
   Trash2,
   RotateCcw,
+  FolderPlus,
+  ListFilter,
 } from 'lucide-react'
 import {
   day,
   fresh,
   forDay,
-  priorities,
   labelDate,
   shortTime,
   statusNames,
@@ -29,13 +30,16 @@ import {
   type Data,
   type Project,
 } from './model'
+import { Picker, Priority, priorityOptions, projectOptions } from './Picker'
 import { Pixel } from './FarmView'
 export function Goal({
   data,
   date,
   today,
   edit,
+  filtered,
 }: {
+  filtered: boolean
   data: Data
   date: string
   today: string
@@ -56,7 +60,7 @@ export function Goal({
       <div className="daily-progress">
         <div>
           <span>
-            {done} of {tasks.length} tasks
+            {done} of {tasks.length} tasks{filtered ? ' today' : ''}
           </span>
           <strong>{percent}%</strong>
         </div>
@@ -69,6 +73,9 @@ export function Goal({
 }
 type Props = {
   tasks: Task[]
+  filtered: boolean
+  resetFilters: () => void
+  update: (task: Task) => void
   data: Data
   today: string
   view: string
@@ -77,19 +84,6 @@ type Props = {
   edit: (t: Task) => void
   create: (s: Status) => void
   move: (id: string, status: Status, before?: string) => void
-}
-export function Priority({ level }: { level: number }) {
-  return (
-    <span
-      className={'bars p' + level}
-      title={priorities[level] + (level ? ' priority' : '')}
-      aria-label={level ? priorities[level] + ' priority' : 'No priority'}
-    >
-      {[1, 2, 3].map((n) => (
-        <i key={n} style={{ opacity: level >= n ? 1 : 0.3 }} />
-      ))}
-    </span>
-  )
 }
 export function ProjectBadge({ project }: { project?: Project }) {
   return project ? (
@@ -207,7 +201,7 @@ function QuickMenu({
   )
 }
 function Item({ task: t, context, drag }: { task: Task; context: Props; drag: (id: string) => void }) {
-  const { today, view, data, save, edit, move } = context
+  const { today, view, data, save, edit, move, update } = context
   const project = data.projects.find((p) => p.id === t.project)
   const late = t.date && t.date < today && t.status !== 'done'
   const showDate = t.date && (late || view !== 'today')
@@ -252,9 +246,31 @@ function Item({ task: t, context, drag }: { task: Task; context: Props; drag: (i
           </span>
         )}
         <div className="project-badge">
-          <ProjectBadge project={project} />
+          <Picker
+            className="inline-project"
+            label={'Project for ' + t.title}
+            value={t.project}
+            options={projectOptions(data.projects)}
+            onChange={(project) => update({ ...t, project })}
+            compact={
+              project ? (
+                <ProjectBadge project={project} />
+              ) : (
+                <span className="no-project">
+                  <FolderPlus size={14} /> Project
+                </span>
+              )
+            }
+          />
         </div>
-        <Priority level={t.priority} />
+        <Picker
+          className="inline-priority"
+          label={'Priority for ' + t.title}
+          value={t.priority}
+          options={priorityOptions()}
+          onChange={(priority) => update({ ...t, priority })}
+          compact={<Priority level={t.priority} />}
+        />
         <button
           className="icon more"
           aria-expanded={!!anchor}
@@ -283,6 +299,16 @@ export function TaskList(props: Props) {
     move(e.dataTransfer.getData('text/plain'), status)
     drag('')
   }
+  if (!tasks.length && props.filtered)
+    return (
+      <div className="empty">
+        <ListFilter size={25} />
+        <h3>No matching tasks</h3>
+        <button className="subtle" onClick={props.resetFilters}>
+          Clear filters
+        </button>
+      </div>
+    )
   if (!tasks.length && !data.board)
     return (
       <div className="empty">
@@ -319,6 +345,7 @@ export function TaskList(props: Props) {
               ) : (
                 <button
                   className="icon"
+                  aria-expanded={!collapsed}
                   aria-label={'Toggle ' + statusNames[s]}
                   onClick={() => toggle(collapsed ? closed.filter((c) => c !== s) : [...closed, s])}
                 >

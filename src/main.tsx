@@ -24,6 +24,8 @@ import '@fontsource-variable/inter/index.css'
 import '@fontsource-variable/nunito/index.css'
 import './style.css'
 import './farm.css'
+import './planner.css'
+import { Picker, projectOptions, priorityOptions, priorityName } from './Picker'
 import {
   apply,
   colors,
@@ -31,7 +33,6 @@ import {
   forDay,
   fresh,
   labelDate,
-  priorities,
   type Data,
   type Project,
   type Task,
@@ -94,7 +95,28 @@ function App({ initial }: { initial: Data }) {
       (filterProject === '*' || t.project === filterProject) &&
       (!hideDone || t.status !== 'done'),
   )
-  const filtered = priority >= 0 || filterProject !== '*' || hideDone
+  const activeFilters = [
+    ...(filterProject === '*'
+      ? []
+      : [
+          {
+            key: 'project',
+            label: projects.find((p) => p.id === filterProject)?.name ?? 'No project',
+            remove: () => pickProject('*'),
+          },
+        ]),
+    ...(priority < 0
+      ? []
+      : [{ key: 'priority', label: priorityName(priority), remove: () => pickPriority(-1) }]),
+    ...(hideDone ? [{ key: 'done', label: 'Hide completed', remove: () => pickDone(false) }] : []),
+  ]
+  const filtered = activeFilters.length > 0
+  function resetFilters() {
+    pickPriority(-1)
+    pickProject('*')
+    pickDone(false)
+    setFilter(false)
+  }
   const close = () => {
     if (panel === 'assistant') void invoke('cancel_agent').catch(() => {})
     open(null)
@@ -218,6 +240,7 @@ function App({ initial }: { initial: Data }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (panel) return
+      if (e.defaultPrevented) return
       if (e.key === 'Escape') {
         setFilter(false)
         return
@@ -266,6 +289,7 @@ function App({ initial }: { initial: Data }) {
             <button
               key={n.id}
               title={n.name}
+              aria-current={view === n.id ? 'page' : undefined}
               className={'nav-item ' + (view === n.id ? 'active' : '')}
               onClick={() => go(n.id)}
             >
@@ -300,6 +324,7 @@ function App({ initial }: { initial: Data }) {
             <div className="project-link" key={p.id}>
               <button
                 className={'nav-item ' + (p.id === view ? 'active' : '')}
+                aria-current={p.id === view ? 'page' : undefined}
                 title={p.name}
                 onClick={() => go(p.id)}
               >
@@ -336,46 +361,57 @@ function App({ initial }: { initial: Data }) {
             bonus={bonus}
           />
         )}
+        {hidden && (
+          <button
+            type="button"
+            className="show-farm"
+            aria-label="Show farm"
+            title="Show farm"
+            onClick={() => hide(false)}
+          >
+            <Pixel name="sprout" size={22} /> Show farm <ChevronDown size={15} />
+          </button>
+        )}
         <section className="workspace" ref={scroller}>
           <div className="page-head">
             <div className="title-block">
-              {hidden && (
-                <button
-                  className="show-farm"
-                  aria-label="Show farm"
-                  title="Show farm"
-                  onClick={() => hide(false)}
-                >
-                  <Pixel name="sprout" size={25} />
-                  <ChevronDown size={14} />
-                </button>
-              )}
               <h1>{project?.name || nav.find((n) => n.id === view)?.name}</h1>
               {view === 'today' && <span>{labelDate(today, true)}</span>}
               {project && (
-                <button className="icon" onClick={() => open(project)}>
+                <button className="icon" aria-label="Project settings" onClick={() => open(project)}>
                   <Ellipsis size={16} />
                 </button>
               )}
             </div>
             <div className="controls">
-              <div className="switch">
-                <button className={!board ? 'on' : ''} onClick={() => patch({ board: false })}>
+              <div className="switch" role="group" aria-label="Task layout">
+                <button
+                  aria-pressed={!board}
+                  className={!board ? 'on' : ''}
+                  onClick={() => patch({ board: false })}
+                >
                   <List size={16} />
                   List
                 </button>
-                <button className={board ? 'on' : ''} onClick={() => patch({ board: true })}>
+                <button
+                  aria-pressed={board}
+                  className={board ? 'on' : ''}
+                  onClick={() => patch({ board: true })}
+                >
                   <Columns3 size={15} />
                   Board
                 </button>
               </div>
               <button
-                className={'filter-btn ' + (filtered ? 'active' : '')}
+                className={'filter-btn ' + (filtered || filter ? 'active' : '')}
+                aria-expanded={filter}
                 title="Filter tasks"
                 aria-label="Filter tasks"
                 onClick={() => setFilter(!filter)}
               >
                 <SlidersHorizontal size={16} />
+                <span>Filter</span>
+                {filtered && <b>{activeFilters.length}</b>}
               </button>
               <button className="primary" onClick={() => create()}>
                 <Plus size={17} strokeWidth={2.3} />
@@ -386,52 +422,49 @@ function App({ initial }: { initial: Data }) {
           {filter && (
             <div className="filters">
               {!project && (
-                <select
-                  aria-label="Filter project"
+                <Picker
+                  label="Filter project"
+                  options={projectOptions(projects, true)}
                   value={filterProject}
-                  onChange={(e) => pickProject(e.target.value)}
-                >
-                  <option value="*">All projects</option>
-                  <option value="">No project</option>
-                  {projects.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={pickProject}
+                />
               )}
-              <select
-                aria-label="Filter priority"
+              <Picker
+                label="Filter priority"
+                options={priorityOptions(true)}
                 value={priority}
-                onChange={(e) => pickPriority(+e.target.value)}
-              >
-                <option value={-1}>All priorities</option>
-                {priorities.map((p, i) => (
-                  <option value={i} key={i}>
-                    {p} priority
-                  </option>
-                ))}
-              </select>
+                onChange={pickPriority}
+              />
               <label>
                 <input type="checkbox" checked={hideDone} onChange={(e) => pickDone(e.target.checked)} />
                 Hide completed
               </label>
-              <button
-                className="text-button"
-                onClick={() => {
-                  pickPriority(-1)
-                  pickProject('*')
-                  pickDone(false)
-                  setFilter(false)
-                }}
-              >
+              <button className="text-button" onClick={resetFilters}>
                 Reset
               </button>
             </div>
           )}
-          {view === 'today' && <Goal data={data} today={today} date={today} edit={() => open('goal')} />}
+          {filtered && !filter && (
+            <div className="filter-summary" aria-label="Active filters">
+              {activeFilters.map((f) => (
+                <button key={f.key} aria-label={'Remove ' + f.label + ' filter'} onClick={f.remove}>
+                  <span>{f.label}</span>
+                  <X size={13} />
+                </button>
+              ))}
+              <span>
+                {shown.length} of {source.length} tasks
+              </span>
+            </div>
+          )}
+          {view === 'today' && (
+            <Goal filtered={filtered} data={data} today={today} date={today} edit={() => open('goal')} />
+          )}
           <TaskList
             tasks={shown}
+            filtered={filtered}
+            resetFilters={resetFilters}
+            update={(task) => change([{ type: 'save', task }], 'Task updated')}
             data={data}
             today={today}
             view={view}
@@ -476,8 +509,13 @@ function App({ initial }: { initial: Data }) {
             <GoalEditor
               data={data}
               date={today}
-              save={(date, text) => {
-                change([{ type: 'goal', date, text }], 'Goal saved for ' + labelDate(date))
+              save={(goals) => {
+                change(
+                  goals.map(([date, text]) => ({ type: 'goal', date, text })),
+                  goals.length > 1
+                    ? goals.length + ' goals saved'
+                    : 'Goal saved for ' + labelDate(goals[0][0]),
+                )
                 close()
               }}
             />
