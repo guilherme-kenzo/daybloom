@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod agent;
+mod chats;
 mod pip;
 mod storage;
 mod sync;
@@ -20,6 +21,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             agent::ask_agent,
             agent::cancel_agent,
+            chats::pip_chat_index,
+            chats::pip_chat_read,
+            chats::pip_chat_save,
+            chats::pip_chat_delete,
             pip::pip_profile,
             pip::save_pip_profile,
             storage::load,
