@@ -7,3 +7,5 @@ src-tauri/gen/
 test-results/
 playwright-report/
 *.log
+sync-server/target/
+sync-server/data/
