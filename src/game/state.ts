@@ -121,7 +121,12 @@ export const worldSchema = z.object({
   skills: numbers.length(4),
   plots: z.record(
     z.string().regex(/^\d+,\d+$/),
-    z.object({ crop: z.number().int().min(-1).max(4), age: num, wet: z.boolean() }),
+    z.object({
+      crop: z.number().int().min(-1).max(4),
+      age: num,
+      wet: z.boolean(),
+      tended: num.optional(),
+    }),
   ),
   depletion: z.record(z.string(), num),
   machines: z.record(z.string(), z.enum(['lamp', 'sprinkler'])),

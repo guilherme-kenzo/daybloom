@@ -52,7 +52,7 @@ export function paintGround(c: C, season: number, x0: number, y0: number, w: num
 }
 function terrain(season: number, left: number, top: number) {
   const surface = document.createElement('canvas')
-  surface.width = surface.height = chunk * T
+  surface.width = surface.height = chunk * T + 2
   const w = left + chunk,
     h = top + chunk
   const c = surface.getContext('2d')!
@@ -60,8 +60,8 @@ function terrain(season: number, left: number, top: number) {
   const pal = grass[season]
   const land = (x: number, y: number) => g[Math.round(y)]?.[Math.round(x)] || 'grass'
   // Blended tile borders are built once, at a fixed pixel scale.
-  for (let y = top * T; y < h * T; y += 2)
-    for (let x = left * T; x < w * T; x += 2) {
+  for (let y = top * T; y < h * T + 2; y += 2)
+    for (let x = left * T; x < w * T + 2; x += 2) {
       const n = hash(x, y),
         a = x / T - 0.5,
         b = y / T - 0.5

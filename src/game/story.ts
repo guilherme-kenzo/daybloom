@@ -114,6 +114,33 @@ export const chapters: Chapter[] = [
       'Iona sits in Gran’s chair. Under the plate is a new mailbag tag with Pip’s name on it. At dawn the night post sails again.',
   },
 ]
+export const floorScenes: [string, string, number][] = [
+  [
+    'Following the starling marks',
+    'A bird is scratched into the last rung. Its beak points to a loose stone.',
+    19,
+  ],
+  [
+    'Unblocking a little sluice',
+    'Water drains from the sill. A brass corner glints through the silt.',
+    1,
+  ],
+  [
+    'Turning the crystal mirror',
+    'A shaft of daylight bounces off the mirror and lands on a golden clasp.',
+    12,
+  ],
+  [
+    'Listening for the hollow step',
+    'Pip hums the ferry tune. A box rattles in time behind the wall.',
+    31,
+  ],
+  [
+    'Reading the last inscription',
+    '“To whoever carries the night post next, thank you for keeping the light.”',
+    29,
+  ],
+]
 export const fragments = [
   'The first shard shows a jetty. A tiny red boat is tied to the end.',
   'The second holds a tree. In its branches hang dozens of blue envelopes.',
@@ -255,11 +282,11 @@ export const cargo: Delivery[] = [
     dock: 1,
     author: 0,
     story:
-      'Nell’s class is building little wooden boats. Pip has the timber, lunch and Iona’s spool of ribbon. The Letter Tree makes a fine place to cut the streamers.',
+      'Nell’s class is meeting at the orchard pier to launch little wooden boats. Pip has the timber, lunch and Iona’s spool of ribbon. The Letter Tree makes a fine place to cut the streamers.',
     via: [67, 25],
     errand: 'Cutting ribbons at the Letter Tree',
     clue: 'Every branch gets a bow, even the crooked one that points toward Fir Hollow.',
-    tile: [77, 15],
+    tile: [77, 35],
     action: 'Launching the school flotilla',
     reply:
       'Mine has a blue sail. The wind took it round the bend with a letter in it. I hope somebody finds it.',
@@ -387,3 +414,16 @@ export const deliveryFor = (w: World) => (w.stats.letters >= cargo.length ? roun
 
 export const chapterReady = (w: World) =>
   !!chapters[w.chapter]?.goals.every(([k, , n]) => (w.stats[k] || 0) >= n)
+
+export function currentStory(w: World) {
+  const chapter = chapters[w.chapter]
+  if (chapter) return { name: chapter.name, story: chapter.story, delivered: false }
+  const n = w.stats.letters || 0
+  const delivered = n > 0 && w.stats.sailed === w.day && !w.stats.parcel
+  const route = delivered ? (n <= cargo.length ? cargo : rounds)[(n - 1) % cargo.length] : deliveryFor(w)
+  return {
+    name: route.name,
+    story: delivered ? correspondents[route.author].name + ' · “' + route.reply + '”' : route.story,
+    delivered,
+  }
+}

@@ -257,8 +257,9 @@ export class Painter {
     const cx =
       g.px + 0.5 - limit(g.px - 18, -6, 6) * Math.max(0, 1 - Math.max(0, Math.abs(g.px - 18) - 6) / 12)
     const yardBias = limit(1 - Math.abs(g.py - 18) / 10, 0, 1) * limit((35 - g.px) / 9, 0, 1)
+    const pierBias = limit(1 - Math.abs(g.py - 36) / 5, 0, 1) * limit((g.px - 43) / 5, 0, 1) * 2.4
     const cy = outdoor
-      ? g.py - 1.4 - (0.25 + limit((g.py - 18) * 0.8, -2.3, 1.9)) * yardBias
+      ? g.py - 1.4 + pierBias - (0.25 + limit((g.py - 18) * 0.8, -2.3, 1.9)) * yardBias
       : g.py - 0.5
     const x0 = limit(outdoor ? cx - W / 2 : (g.map.width - W) / 2, 0, g.map.width - W)
     const y0 = limit(cy - H / 2, 0, g.map.height - H)
@@ -285,6 +286,17 @@ export class Painter {
       c.fillRect(x0 * T - 1, y0 * T - 1, W * T + 3, H * T + 3)
       c.drawImage(base, 0, 0)
       if (w.mine) {
+        if (w.stats['seal' + w.mine] && !w.stats['chest' + w.mine]) {
+          for (let i = 0; i < 17; i++) {
+            const phase = (now / 2800 + i / 17) % 1
+            this.glow(
+              (12.5 + 7 * phase) * T,
+              (2.6 + 3 * phase - Math.sin(phase * Math.PI) * 1.2) * T,
+              9,
+              '#ffd572bf',
+            )
+          }
+        }
         const colors = ['', '#f4b4480c', '#288acb22', '#19ddbd19', '#c969de20', '#f2477028']
         box(c, 0, 0, base.width, base.height, colors[w.mine])
         for (let i = 0; i < 60; i++) {
@@ -325,12 +337,12 @@ export class Painter {
         [86, 44],
         [97, 40],
         [71, 45],
-        [83, 37],
+        [84, 39],
         [56, 47],
         [103, 43],
       ]) {
         if (!inside(x, y)) continue
-        const ship = x === 83 || x === 56 || x === 103
+        const ship = x === 84 || x === 56 || x === 103
         const a = pos(x),
           b = pos(y) + Math.sin(now * 0.002 + x) * 3 + 12
         oval(c, a, b, ship ? 38 : 12, 5, '#06417061')
@@ -343,23 +355,49 @@ export class Painter {
       if (w.stats.letters >= 5 || (w.stats.letters === 4 && w.stats.errand)) {
         for (const x of [67, 76, 96, 46, 77]) {
           const y = x === 67 ? 25 : x === 76 ? 14 : x === 96 ? 29 : 55
-          for (let i = -5; i <= 5; i++) {
-            const ax = pos(x + i * 0.41),
-              ay = pos(y) - 82 + Math.cos(i * 0.3) * 15 + Math.sin(now * 0.002 + i) * 2
-            box(c, ax - 8, ay, 15, 2, '#603639')
-            for (let n = 0; n < 5; n++)
-              box(
-                c,
-                ax - 5 + n,
-                ay + 2 * n,
-                11 - n * 2,
-                2,
-                ['#65dafc', '#ffdd69', '#f98186'][(i + 6) % 3],
-              )
-          }
+          if (!inside(x, y)) continue
+          draw.push([
+            y + 0.05,
+            () => {
+              for (let i = -5; i <= 5; i++) {
+                const ax = pos(x + i * 0.41),
+                  ay = pos(y) - 82 + Math.cos(i * 0.3) * 15 + Math.sin(now * 0.002 + i) * 2
+                box(c, ax - 8, ay, 15, 2, '#603639')
+                for (let n = 0; n < 5; n++)
+                  box(
+                    c,
+                    ax - 5 + n,
+                    ay + 2 * n,
+                    11 - n * 2,
+                    2,
+                    ['#65dafc', '#ffdd69', '#f98186'][(i + 6) % 3],
+                  )
+              }
+            },
+          ])
         }
       }
-      if (w.stats.signal && inside(77, 54) && night) {
+      if (w.stats.letters >= 5 || (w.stats.letters === 4 && w.stats.errand)) {
+        // The orchard school races tiny boats on the sheltered side of the pier.
+        for (let i = 0; i < 5; i++) {
+          const phase = (now / 16000 + i / 5) % 1
+          const a = pos(78.5 + phase * 5),
+            b = pos(38 + (i % 3) * 0.43) + Math.sin(now / 520 + i) * 3
+          box(c, a - 9, b + 1, 18, 2, '#fff3d3')
+          box(c, a - 8, b - 4, 16, 4, '#9c562d')
+          box(c, a - 2, b - 18, 2, 14, '#583043')
+          for (let k = 0; k < 6; k++)
+            box(
+              c,
+              a,
+              b - 17 + k * 2,
+              k + 3,
+              2,
+              ['#66e2ff', '#ffbb41', '#ff9496', '#fff7b9', '#eeeefc'][i],
+            )
+        }
+      }
+      if ((w.stats.signal || w.stats.code) && inside(77, 54) && night) {
         const flash = (now / 580) % 8
         if (flash < 5 && flash % 2 < 0.8) this.glow(pos(77), pos(54) - 150, 188, '#fff4b891')
       }
@@ -445,7 +483,8 @@ export class Painter {
       }
       if (t.kind === 'lamp' || t.kind === 'stove') lights.push([x + 6, y - 28])
       if (t.kind === 'beacon' && w.stats.lit) lights.push([x + 13, y - 67])
-      if (t.kind === 'lighthouse' && w.stats.signal) lights.push([x, y - 162], [x, y - 53])
+      if (t.kind === 'lighthouse' && (w.stats.signal || w.stats.code))
+        lights.push([x, y - 162], [x, y - 53])
       if (t.kind === 'mirror') lights.push([x, y - 33])
       if (t.kind === 'lanternTree') lights.push([x - 58, y - 53], [x + 33, y - 91], [x, y - 52])
       if (spec?.[0] === 'horizons' && ![1, 7, 9, 11].includes(spec[1]) && !npc)
@@ -635,6 +674,10 @@ export class Painter {
       }
       if (w.mine) this.glow(px, py - 12, 74, '#ffc56540')
       c.restore()
+    }
+    if (outdoor && inside(43, 32) && w.stats.fitted && night) {
+      const flash = (now / 540) % 8
+      if (flash < 5 && flash % 2 < 0.85) this.glow(pos(43) + 13, pos(31) - 53, 130, '#fff9b6bf')
     }
     if (outdoor && w.completedDay === w.day && inside(43, 32)) this.landing(now)
     if (outdoor) {

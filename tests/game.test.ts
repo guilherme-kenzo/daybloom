@@ -90,12 +90,15 @@ test('the whole story, automation, seasons and all seven delivery episodes run w
   const farm = newFarm(0),
     r = new Routine(farm)
   const w = farm.world
+  const harvested = new Set<string>()
   const seen = new Set<number>(),
     rooms = new Set<number>(),
     seasons = new Set<number>()
   for (let i = 0; i < 49 * 42; i++) {
     const job = r.plan()
     assert.notEqual(job.label, 'Finding a path home')
+    if (job.label.startsWith('Harvesting')) harvested.add(job.tile.join(','))
+    if (job.tool === 6) assert.equal(ground(...job.tile), 'water')
     const grid = r.map
     let x = w.x,
       y = w.y
@@ -115,6 +118,8 @@ test('the whole story, automation, seasons and all seven delivery episodes run w
     assert.ok(w.bag.every((n) => n >= 0) && w.seeds.every((n) => n >= 0))
   }
   assert.equal(seen.size, 9)
+  assert.equal(harvested.size, Object.keys(w.plots).length)
+  for (let i = 1; i <= 5; i++) assert.equal(w.stats['seal' + i], 1)
   assert.equal(w.stats.met, 4)
   assert.equal(w.stats.item31, 5)
   assert.equal(w.stats.lamp, 3)

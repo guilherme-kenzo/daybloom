@@ -1,4 +1,4 @@
-import { chapters, chapterReady, deliveryFor, correspondents, fragments } from './story'
+import { chapters, chapterReady, deliveryFor, correspondents, fragments, floorScenes } from './story'
 import type { Farm } from '../farm'
 import {
   Grid,
@@ -183,7 +183,11 @@ export class Routine {
     }
     beds.sort(([a], [b]) => dist(a) - dist(b))
     const empty = beds.find(([, p]) => p.crop < 0)
-    const harvest = beds.find(([, p]) => ready(p))
+    // Give the oldest beds first claim on the morning. A pure nearest-first
+    // routine works the same few carrots forever and never visits the east field.
+    const ripe = beds.filter(([, p]) => ready(p))
+    const harvest =
+      w.day === 1 ? ripe[0] : ripe.sort(([, a], [, b]) => (a.tended ?? 0) - (b.tended ?? 0))[0]
     const dry = beds.find(([, p]) => p.crop >= 0 && !ready(p) && !p.wet)
     if (empty && w.seeds.some(Boolean)) {
       const [id, p] = empty
@@ -201,6 +205,7 @@ export class Routine {
         () => {
           w.seed = seed
           w.seeds[seed]--
+          p.tended = w.day
           p.crop = seed
           p.age = 0
           count(w, 'plant')
@@ -288,7 +293,7 @@ export class Routine {
   private fish(purpose?: string) {
     const w = this.w
     const id = w.time >= 1080 || weather(w.day) === 'Rain' ? 26 : 13
-    const spot: XY = w.x > 36 ? [46, 37] : w.x < 12 ? [16, 34] : [30, 20]
+    const spot: XY = w.x > 36 ? [46, 38] : w.x < 12 ? [16, 34] : [30, 20]
     return this.job(
       spot,
       purpose ?? 'Fishing for ' + items[id].toLowerCase(),
@@ -354,7 +359,17 @@ export class Routine {
   private reserve(id: number) {
     const w = this.w
     const stock =
-      id === 30 ? 3 : id === 8 ? 4 : id === 14 ? 3 : id === 7 && !w.perks.includes('Apiary') ? 3 : 0
+      id === 6 && !w.perks.includes('Boots')
+        ? 3
+        : id === 30
+          ? 3
+          : id === 8
+            ? 4
+            : id === 14
+              ? 3
+              : id === 7 && !w.perks.includes('Apiary')
+                ? 3
+                : 0
     return Math.max(this.promised(id), w.chapter === 8 ? stock : 0)
   }
   private visit(i: number) {
@@ -495,10 +510,21 @@ export class Routine {
       )
     }
     const floor = w.room
+    const firstLook = !w.stats['chest' + floor] && !w.stats['seal' + floor]
+    if (firstLook && w.chapter === 3 && (w.stats.excavated || 0) >= 2) {
+      const [action, line, icon] = floorScenes[floor - 1]
+      return this.scene([12, 2], action, icon, line, () => {
+        w.stats['seal' + floor] = 1
+        award(this.f, w, 1, 5)
+      })
+    }
     if ((w.stats.excavated || 0) < 3) {
       const ore = w.stats['chest' + floor]
         ? (this.gather(['ore']) ?? this.gather(['rock']))
-        : this.gather(['ore', 'rock'], 'Clearing the fall on floor ' + floor)
+        : this.gather(
+            ['ore', 'rock'],
+            w.stats['seal' + floor] ? 'Freeing the strongbox' : 'Clearing the fall on floor ' + floor,
+          )
       if (ore) return ore
     }
     if (!w.stats['chest' + floor] && (w.stats['dug' + floor] || 0) >= 3) {
@@ -667,7 +693,7 @@ export class Routine {
             [19, 15],
             'Trying Gran’s key at the well',
             19,
-            'Click. Something small and brass is sewn into the lining.',
+            'Click. Gran’s old mailbag tag! Bea at the market will know this little bird.',
             () => {
               s.tin = 1
             },
@@ -710,7 +736,7 @@ export class Routine {
             [51, 32],
             'Reading the ferry log',
             19,
-            'Ollie · “We had to get the mail ashore before the light went out.”',
+            'Ollie · “The night post stopped when the lens cracked. Think we could mend the jetty?”',
             () => {
               s.manifest = 1
               this.finishDay()
@@ -735,7 +761,7 @@ export class Routine {
             [51, 32],
             'Serving the crew lunch',
             13,
-            'Ollie · “That’s the smith’s mark! Here, hold it up to the light.”',
+            'Ollie · “Finch’s dad took the broken lens up to the mine. Five pieces, all safe.”',
             () => {
               for (let i = 0; i < 2; i++) w.bag[w.bag[13] ? 13 : 26]--
               s.crew = 1
@@ -750,7 +776,7 @@ export class Routine {
             [t.x, t.y],
             'Tracing the shards with Finch',
             31,
-            'Finch · “See how the lines meet? Gran sailed this route even on moonless nights.”',
+            'Finch · “It’s a chart! See the stamp? Take it to Suri at Tidepool Bay.”',
             () => {
               s.tracing = 1
               this.finishDay()
@@ -812,14 +838,14 @@ export class Routine {
             'Kit · “Iona’s marked a page with a pressed flower. Here, take the whole book.”',
             () => {
               s.code = 1
-              w.time = Math.max(w.time, 1040)
+              w.time = Math.max(w.time, 1090)
             },
           )
         return this.scene(
           locals[1],
           'Decoding the flashes with Iona',
           29,
-          'Iona · “I’ve set the table every night since the storm. Old habit.”',
+          'Iona · “It means there’s room at the table. Gran would answer with three garden lights.”',
           () => {
             s.signal = 1
             this.finishDay()
@@ -1005,6 +1031,7 @@ export class Routine {
       if (w.bag[14] < 3) return this.gather(['bush'], 'Picking berries for lamp oil')
     }
     if (w.chapter === 8) {
+      if (has(w, deliveryFor(w).cost) && w.perks.length === upgradesList.length) return
       if (w.bag[32] < this.reserve(32)) return this.gather(['mushroom'], 'Foraging for Kit’s supper')
       if (w.bag[14] < 3 && (w.bag[17] < 2 || !w.perks.includes('Silk line')))
         return this.gather(['bush'], 'Picking berries for jam')
@@ -1091,7 +1118,7 @@ export class Routine {
       (i) => w.talked[i] !== w.day && (!closeFriends(w, i) || (!sailing && i === w.day % 4)),
     )
     if (neighbor !== undefined) return this.visit(neighbor)
-    if (s.mill !== w.day && w.perks.length < upgradesList.length) {
+    if (!sailing && s.mill !== w.day && w.perks.length < upgradesList.length) {
       const mill = this.improvements()
       if (mill) return mill
     }

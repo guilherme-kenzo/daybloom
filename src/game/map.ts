@@ -1,3 +1,4 @@
+import { deliveryFor } from './story'
 import { key, point, type World } from './state'
 export type XY = [number, number]
 export type Kind =
@@ -507,20 +508,18 @@ export function townsfolk(w: World) {
   ]
   if (w.completedDay === w.day)
     return [39, 40, 46, 47, 41, 45, 48, 49].map((x, i) => thing('villager', x, i > 5 ? 33 : 32, i))
-  if (w.chapter === 7 && w.stats.passenger)
-    paths.push(
-      [locals[0], locals[0], locals[0]],
-      [
-        [45, 32],
-        [45, 32],
-        [45, 32],
-      ],
-    )
-
-  return [
-    ...paths.map((p, i) => thing('villager', ...p[shift], i)),
-    ...locals.slice(paths.length - 4).map(([x, y], i) => thing('villager', x, y, i + paths.length)),
-  ]
+  const village = paths.map((p, i) => thing('villager', ...p[shift], i))
+  const guests = locals.map(([x, y], i) => thing('villager', x, y, i + 4))
+  if (w.chapter === 7 && w.stats.passenger) guests[1] = thing('villager', 45, 32, 5)
+  if ((w.chapter === 1 && w.stats.introductions === 4) || w.chapter === 2)
+    village[2] = thing('villager', 50, 33, 2)
+  if (w.chapter === 6 && w.stats.lamp >= 3) village[3] = thing('villager', 45, 32, 3)
+  if (w.chapter === 8 && w.stats.parcel && w.stats.errand) {
+    const route = deliveryFor(w)
+    if (!route.dock) guests[0] = thing('villager', 45, 32, 4)
+    else if (route.author === 0) guests[0] = thing('villager', ...route.tile, 4)
+  }
+  return [...village, ...guests]
 }
 export function animals(w: World, perks: string[]) {
   if (w.room) return []

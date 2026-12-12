@@ -6,7 +6,7 @@ import { View } from './game/view'
 import { width, height, ground, hash, landscape, docks, region, type XY } from './game/map'
 import { newWorld } from './game/state'
 import { iconStyle, type Sheet } from './game/art'
-import { chapters, deliveryFor } from './game/story'
+import { currentStory } from './game/story'
 
 const unit = 10
 const pins: [number, number, Sheet, number, string][] = [
@@ -78,7 +78,7 @@ function drawValley(canvas: HTMLCanvasElement) {
     c.beginPath()
     c.moveTo(x + 0.5, y + 0.5)
     c.lineTo(x + 0.5, 42.5)
-    c.lineTo(48.5, 42.5)
+    if (x === 96) c.lineTo(48.5, 42.5)
     c.stroke()
   }
   c.setTransform(1, 0, 0, 1, 0, 0)
@@ -165,7 +165,7 @@ export function Atlas({ farm }: { farm: Farm }) {
         Pip · <strong ref={where} />
         <span>{broken ? 'Gate needs repair' : farm.paused ? 'Farm paused' : view.job.label}</span>
       </div>
-      <p className="explain">{chapters[w.chapter]?.story ?? deliveryFor(w).story}</p>
+      <p className="explain">{currentStory(w).story}</p>
     </div>
   )
 }

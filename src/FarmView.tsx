@@ -5,7 +5,7 @@ import { View } from './game/view'
 import { Painter, loadArt } from './game/paint'
 import { skills, items, people, weather, seasons, seasonsOf, favors } from './game/state'
 import { Atlas } from './Atlas'
-import { chapters, deliveryFor, correspondents, cargo, postIndex } from './game/story'
+import { chapters, deliveryFor, correspondents, cargo, currentStory } from './game/story'
 import { region } from './game/map'
 import { sprite, iconStyle } from './game/art'
 import type { Data } from './model'
@@ -34,10 +34,12 @@ function Valley({
   scene,
   motion,
   place,
+  step,
 }: {
   view: View
   scene: Data['scene']
   motion: boolean
+  step: { current: HTMLSpanElement | null }
   place: { current: HTMLSpanElement | null }
 }) {
   const caption = useRef<HTMLDivElement>(null)
@@ -72,6 +74,18 @@ function Valley({
           painter.paint(now)
           if (caption.current) caption.current.hidden = !(view.bubble && view.job.line && !view.broken)
           const name = region(view.w)
+          const { job, f } = view
+          const enRoute =
+            job.walk > 3200 && !job.boat && f.elapsed + (Date.now() - f.last) * pace(f) < job.walk
+          const target = region({ ...f.world, x: job.tile[0], y: job.tile[1] })
+          const label = f.paused
+            ? 'Farm paused'
+            : view.broken
+              ? 'Gate needs repair'
+              : enRoute && name !== target
+                ? 'On the way to ' + target
+                : job.label
+          if (step.current && step.current.textContent !== label) step.current.textContent = label
           if (place.current && place.current.textContent !== name) place.current.textContent = name
         } catch {
           setError(true)
@@ -131,7 +145,9 @@ export function FarmView({ data, collapse, pause, journal, atlas, bonus }: Props
   const { farm } = data
   const view = useMemo(() => new View(farm), [farm])
   const w = farm.world
-  const place = useRef<HTMLSpanElement>(null)
+  const place = useRef<HTMLSpanElement>(null),
+    step = useRef<HTMLSpanElement>(null)
+  const tale = currentStory(w)
   const { weeds, broken } = condition(farm)
   const activity = farm.paused ? 'Farm paused' : broken ? 'Gate needs repair' : view.job.label
   const Sky =
@@ -144,7 +160,7 @@ export function FarmView({ data, collapse, pause, journal, atlas, bonus }: Props
           : Sun
   return (
     <section className="farm" aria-label="Farm">
-      <Valley place={place} view={view} scene={data.scene} motion={data.motion} />
+      <Valley step={step} place={place} view={view} scene={data.scene} motion={data.motion} />
       <div className="hud top-left">
         <button
           className="glass level"
@@ -193,7 +209,10 @@ export function FarmView({ data, collapse, pause, journal, atlas, bonus }: Props
           className="online"
           style={{ background: weeds ? '#ffb761' : farm.paused ? '#ccc' : undefined }}
         />
-        {activity}
+        <span className="act-lines">
+          <small>{w.completedDay === w.day ? 'Lantern Night' : tale.name}</small>
+          <span ref={step}>{activity}</span>
+        </span>
 
         <span className="multiplier">
           <ChevronsRight size={17} />
@@ -226,11 +245,8 @@ export function Journal({
   const chapter = chapters[w.chapter]
   const delivery = deliveryFor(w)
   const letters = w.stats.letters || 0
-  const returnTrip = !!w.stats.returnDock || (w.stats.sailed === w.day && !w.stats.parcel)
-  const latest = cargo[(postIndex(w) + cargo.length - 1) % cargo.length]
-  const showReply = !chapter && returnTrip && letters > 0 && letters <= cargo.length
+  const { delivered: showReply, story: tale, name: title } = currentStory(w)
   const activity = useMemo(() => new View(farm).job.label, [farm])
-  const tale = chapter?.story ?? (showReply ? latest.reply : delivery.story)
   return (
     <div className="journal">
       <div className="farm-tabs">
@@ -312,10 +328,7 @@ export function Journal({
                     ? 'Chapter ' + (w.chapter + 1) + ' of ' + chapters.length
                     : 'Ferry route · ' + (w.stats.shipments || 0) + ' shipments'}
                 </small>
-                <strong>
-                  {chapter?.name ??
-                    (showReply ? 'From ' + correspondents[latest.author].name : delivery.name)}
-                </strong>
+                <strong>{title}</strong>
               </div>
             </div>
             <p>{tale}</p>
@@ -334,7 +347,7 @@ export function Journal({
               ))
             ) : showReply ? (
               <div className="story-line">
-                <span>{latest.name}</span>
+                <span>{title}</span>
                 <strong>Delivered</strong>
               </div>
             ) : w.stats.parcel ? (
