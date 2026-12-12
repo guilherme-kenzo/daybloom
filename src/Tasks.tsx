@@ -1,6 +1,6 @@
-import {useState,type DragEvent} from 'react'
-import {AlignLeft,CalendarDays,Check,ChevronDown,Clock3,Ellipsis,GripVertical,Pencil,Plus} from 'lucide-react'
-import {forDay,priorities,labelDate,shortTime,statusNames,statuses,type Status,type Task,type Data,type Project} from './model'
+import {useEffect,useRef,useState,type DragEvent} from 'react'
+import {AlignLeft,CalendarDays,Check,ChevronDown,Clock3,Ellipsis,GripVertical,Pencil,Plus,Play,CalendarPlus,Copy,Trash2,RotateCcw} from 'lucide-react'
+import {day,fresh,forDay,priorities,labelDate,shortTime,statusNames,statuses,type Status,type Task,type Data,type Project} from './model'
 import {Pixel} from './FarmView'
 export function Goal({data,date,today,edit}:{data:Data,date:string,today:string,edit:()=>void}){
   const tasks=forDay(data.tasks,date,today)
@@ -18,7 +18,7 @@ export function Goal({data,date,today,edit}:{data:Data,date:string,today:string,
 }
 type Props={
   tasks:Task[], data:Data,today:string,view:string,
-  save:(task:Task)=>void,edit:(t:Task)=>void,create:(s:Status)=>void,
+  del:(task:Task)=>void,save:(task:Task)=>void,edit:(t:Task)=>void,create:(s:Status)=>void,
   move:(id:string,status:Status,before?:string)=>void
 }
 export function Priority({level}:{level:number}){
@@ -33,6 +33,36 @@ export function StatusButton({task:t,submit}:{task:Task,submit:(t:Task)=>void}){
   return <button className={'status '+t.status} title={t.status==='done'?'Reopen task':'Complete task'} aria-label={(t.status==='done'?'Reopen ':'Complete ')+t.title}
     onClick={e=>{e.stopPropagation();submit({...t,status:t.status==='done'?'todo':'done'})}}><Check size={13} strokeWidth={3.5}/></button>
 }
+function QuickMenu({task,context,anchor,close}:{task:Task,context:Props,anchor:DOMRect,close:()=>void}){
+  const menu=useRef<HTMLDivElement>(null)
+  useEffect(()=>{
+    const outside=(e:Event)=>{if(!menu.current?.contains(e.target as Node))close()}
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close()}
+    document.addEventListener('pointerdown',outside)
+    document.addEventListener('scroll',outside,true)
+    document.addEventListener('keydown',key)
+    window.addEventListener('resize',close)
+    return ()=>{
+      document.removeEventListener('pointerdown',outside)
+      document.removeEventListener('scroll',outside,true)
+      document.removeEventListener('keydown',key)
+      window.removeEventListener('resize',close)
+    }
+  },[close])
+  const save=(fields:Partial<Task>)=>context.save({...task,...fields})
+  const starting=task.status==='todo'
+  const position=anchor.bottom+242<window.innerHeight?{top:anchor.bottom+4}:{bottom:window.innerHeight-anchor.top+4}
+  return <div ref={menu} className="popover quick" style={{...position,left:Math.max(10,anchor.right-195)}} onClick={e=>{e.stopPropagation();close()}}>
+    <button onClick={()=>context.edit(task)}><Pencil/>Edit task</button>
+    <button onClick={()=>save({status:starting?'doing':'todo'})}>{starting?<Play/>:<RotateCcw/>}{starting?'Start task':'Move to To do'}</button>
+    {task.status!=='done'&&<>
+      {task.date!==context.today&&<button onClick={()=>save({date:context.today})}><CalendarDays/>Move to today</button>}
+      <button onClick={()=>save({date:day(new Date(),1)})}><CalendarPlus/>Move to tomorrow</button>
+    </>}
+    <button onClick={()=>context.edit({...fresh(context.today,task.project),title:task.title,notes:task.notes,priority:task.priority})}><Copy/>Duplicate</button>
+    <button className="danger" onClick={()=>context.del(task)}><Trash2/>Delete</button>
+  </div>
+}
 function Item({task:t,context,drag}:{task:Task,context:Props,drag:(id:string)=>void}){
   const {today,view,data,save,edit,move}=context
   const project=data.projects.find(p=>p.id===t.project)
@@ -40,6 +70,7 @@ function Item({task:t,context,drag}:{task:Task,context:Props,drag:(id:string)=>v
   const showDate=t.date&&(late||view!=='today')
   const date=showDate?(t.date===today?'Today':labelDate(t.date)):''
   const open=()=>edit(t)
+  const [anchor,setAnchor]=useState<DOMRect|null>(null)
   return <div className={'task '+t.status} draggable onDragStart={e=>{e.dataTransfer.setData('text/plain',t.id);e.dataTransfer.effectAllowed='move';drag(t.id)}} onDragEnd={()=>drag('')}
     onDrop={e=>{e.stopPropagation();e.preventDefault();move(e.dataTransfer.getData('text/plain'),t.status,t.id);drag('')}} onClick={open}>
     <GripVertical size={15} className="grip"/>
@@ -49,7 +80,8 @@ function Item({task:t,context,drag}:{task:Task,context:Props,drag:(id:string)=>v
       {(date||t.time)&&<span className={'when '+(late?'late':'')}>{date?<CalendarDays size={13}/>:<Clock3 size={13}/>}{[date,t.time?shortTime(t.time):''].filter(Boolean).join(' · ')}</span>}
       <div className="project-badge"><ProjectBadge project={project}/></div>
       <Priority level={t.priority}/>
-      <button className="icon more" aria-label={'Edit '+t.title} onClick={e=>{e.stopPropagation();open()}}><Ellipsis size={17}/></button>
+      <button className="icon more" aria-expanded={!!anchor} aria-label={'Options for '+t.title} onClick={e=>{e.stopPropagation();setAnchor(anchor?null:e.currentTarget.getBoundingClientRect())}}><Ellipsis size={17}/></button>
+      {anchor&&<QuickMenu task={t} context={context} anchor={anchor} close={()=>setAnchor(null)}/>} 
     </div>
   </div>
 }

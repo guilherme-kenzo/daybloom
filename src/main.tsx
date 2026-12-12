@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {invoke} from '@tauri-apps/api/core'
 import {
-  BookOpen, CalendarDays, Check, ChevronDown, Columns3, Ellipsis, Folder, Layers3, List, ListChecks,
+  BookOpen, CalendarDays, Check, ChevronDown, Columns3, Ellipsis, Folder, List, ListChecks,
   PanelLeft, Plus, Search, Settings as SettingsIcon, SlidersHorizontal, Sparkles, Sun, X
 } from 'lucide-react'
 import '@fontsource-variable/inter/index.css'
@@ -48,7 +48,7 @@ function App({initial}:{initial:Data}){
   const shown=source.filter(t=>(priority<0||t.priority===priority)&&(filterProject==='*'||t.project===filterProject)&&(!hideDone||t.status!=='done'))
   const filtered=priority>=0||filterProject!=='*'||hideDone
   const close=()=>{if(panel==='assistant')void invoke('cancel_agent').catch(()=>{});open(null)}
-  const patch=(v:Partial<Data>)=>set(d=>({...d,...v}))
+  const patch=(v:Partial<Data>)=>{notify(null);set(d=>({...d,...v}))}
   function go(id:string){
     setView(id);pickPriority(-1);pickProject('*');pickDone(false);setFilter(false);expand(false)
     scroller.current?.scrollTo(0,0)
@@ -64,7 +64,13 @@ function App({initial}:{initial:Data}){
       notify({message:extra||(deleted?'Task deleted':xp?'Farm boosted':'Tasks updated'),undo:()=>{set(data);setBonus('')}})
     }else notify(null)
   }
-  function save(task:Task){change([{type:'save',task}]);close()}
+  function save(task:Task){
+    let message=''
+    if(view==='today'&&task.status!=='done'&&(!task.date||task.date>today))message=task.date?'Scheduled for '+labelDate(task.date):'Saved in All tasks'
+    else if(!tasks.some(t=>t.id===task.id)&&task.status==='todo')message='Task created'
+    change([{type:'save',task}],message)
+    close()
+  }
   function create(status:Status='todo'){
     const date=view==='upcoming'?day(new Date(),1):today
     open({...fresh(date,project?.id||(filterProject==='*'?'':filterProject),status),priority:Math.max(0,priority)})
@@ -172,7 +178,7 @@ function App({initial}:{initial:Data}){
           <button className="text-button" onClick={()=>{pickPriority(-1);pickProject('*');pickDone(false);setFilter(false)}}>Reset</button>
         </div>}
         {view==='today'&&<Goal data={data} today={today} date={today} edit={()=>open('goal')}/>}
-        <TaskList tasks={shown} data={data} today={today} view={view} edit={open} create={create} save={save} move={move}/>
+        <TaskList tasks={shown} data={data} today={today} view={view} edit={open} create={create} save={save} move={move} del={t=>change([{type:'delete',id:t.id}])}/>
       </section>}
     </main>
     {panel&&<Modal title={panelTitle} close={close} kind={typeof panel==='string'?panel:''}>
