@@ -56,7 +56,12 @@ fn run(root: PathBuf, context: String, connected: bool) -> Result<String, String
         "-o",
         "response.json",
     ]);
-    if !connected {
+    if connected {
+        // Some desktop profiles select models which the ChatGPT CLI cannot use.
+        // Keep this override local to the child, retaining the user's MCP servers.
+        cmd.arg("--model")
+            .arg(env::var("DAYBLOOM_CODEX_MODEL").unwrap_or_else(|_| "gpt-6.2-sol".into()));
+    } else {
         cmd.args([
             "--ignore-user-config",
             "--disable",
@@ -155,6 +160,19 @@ pub async fn ask_agent(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "uses the signed-in Codex subscription"]
+    fn connected_tools() {
+        let root = env::temp_dir()
+            .join("daybloom-connected")
+            .join(std::process::id().to_string());
+        let plan=run(root,r#"{"tasks":[],"request":"Use the read-only shell command printf DAYBLOOM_OK, include its exact output in your answer, and name one configured MCP server visible to you, without calling it. Do not change tasks or inspect files."}"#.into(),true).unwrap();
+        let json: Value = serde_json::from_str(&plan).unwrap();
+        println!("{}", json["message"]);
+        assert!(json["message"].as_str().unwrap().contains("DAYBLOOM_OK"));
+        assert!(json["actions"].as_array().unwrap().is_empty());
+    }
+
     #[test]
     #[ignore = "uses the signed-in Codex subscription"]
     fn live_plan() {
