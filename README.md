@@ -29,11 +29,16 @@ The first launch includes a few editable examples. **Settings → Remove example
 
 Starling Valley starts automatically above the list and board. The scene follows Pip around the valley. All gameplay is autonomous, including fishing, meals, travel, gifts, purchases, crafting, sleep and story rewards. The only optional purchases you make are the three farm companions in the journal.
 
-The lower left of the scene shows the current activity and speed. The lower right shows the season and location. Open **Farm journal** for the current chapter, backpack, relationships, diary and shop. The clock continues while you use the journal, edit tasks, switch views, hide the scene or close the app. On reopening, Daybloom calculates the same actions that would have taken place on screen.
+The lower left of the scene shows the current story, activity and speed. Click the season and location in the lower right for a live map. The gold line shows the current trip, the red dot follows Pip and the dotted lines mark the ferry lanes. Open **Farm journal** for the current chapter, backpack, relationships, diary, map, letters and shop. The clock continues while you use the journal, edit tasks, switch views, hide the scene or close the app. On reopening, Daybloom calculates the same actions that would have taken place on screen.
 
 - Each season lasts seven game days. Watered crops grow overnight and yield extra in their favorite season. Pip gathers supplies, feeds the animals, trades surplus goods and replenishes seeds.
-- Four neighbors follow schedules and place orders. Pip builds friendship through visits, deliveries and gifts. Close friends help with supplies, fishing and mining.
-- Pip explores five mine floors, collects star fragments and builds lanterns for the beacon. The eight-chapter story leads to a festival and ongoing ferry shipments. Each delivery requires a different combination of farm produce, cooked goods and gathered materials.
+- Four neighbors in Bramblewick follow schedules and place orders. Pip builds friendship through visits, deliveries and gifts. Close friends help with supplies, fishing and mining.
+- A key at Starling Farm begins an eight-chapter search for Gran’s night post. Each chapter has an encounter or repair that must happen in person. The five mine floors each hold a separate clue. The trail reaches the glassworks, the observatory and the lighthouse before Lantern Night.
+- The outdoor valley spans 112 × 72 tiles. After the festival Pip packs orders at the market, rides the ferry and delivers each parcel in person. The goods leave the backpack at packing time. Payment arrives after handoff. A save halfway across the sound keeps the cargo and the crossing.
+- Seven connected letters introduce Nell, Iona, Suri and Kit. The first set stays in **Farm journal → Letters**, along with short summaries of completed chapters. Once the last invitation arrives, the families send repeat orders with new stories on the same routes.
+
+![Pip crossing Lantern Sound on the live map](docs/valley.png)
+
 
 | Event | Effect |
 | --- | --- |
@@ -60,7 +65,7 @@ Try “Move unfinished Personal tasks to Saturday and set Saturday's goal to Get
 
 ## Storage and radio
 
-On macOS the desktop workspace lives in `~/Library/Application Support/com.daybloom.desktop/workspace.json`. Saves replace the file atomically and retain one previous copy, `workspace.previous.json`. The game saves completed activities with the workspace and reconstructs travel from elapsed time. Version 0.3 opens both earlier workspace formats and automatically continues the existing farm. Export a dated backup before making a large change. Treat backups as private plaintext files. A failed load leaves the original untouched and allows you to choose a backup.
+On macOS the desktop workspace lives in `~/Library/Application Support/com.daybloom.desktop/workspace.json`. Saves replace the file atomically and retain one previous copy, `workspace.previous.json`. The game saves completed activities with the workspace and reconstructs travel from elapsed time. Version 0.4 opens earlier workspaces and continues the existing farm. A farm that has already celebrated Lantern Night keeps its earnings and shipment count and starts with Nell’s first letter. The first load of an older save replans the unfinished action from the last completed tile. Export a dated backup before making a large change. Treat backups as private plaintext files. A failed load leaves the original untouched and allows you to choose a backup.
 
 Tasks, goals and the simulation work offline. The four radio streams and Codex require connectivity. Radio starts only when you press play. [FluxFM ChillHop](https://www.fluxfm.de/chillhop) is the default and describes its selection as handpicked. Other choices include [I Love Chillhop](https://ilovemusic.de/ilovechillhop), [laut.fm Lofi](https://laut.fm/lofi) and Stream Africa. Broadcasters control availability and track selection. Track provenance is not independently verified.
 

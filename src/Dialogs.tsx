@@ -438,7 +438,7 @@ export function Settings({
         </div>
       ))}
       <div className="credits">
-        <Pixel name="sprout" size={20} /> Daybloom · 0.3.0
+        <Pixel name="sprout" size={20} /> Daybloom · 0.4.0
       </div>
     </div>
   )
