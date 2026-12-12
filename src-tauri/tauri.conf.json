@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Daybloom",
+  "version": "0.1.0",
+  "identifier": "com.daybloom.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{
+      "title": "Daybloom",
+      "width": 1320,
+      "height": 880,
+      "minWidth": 900,
+      "minHeight": 630,
+      "center": true,
+      "dragDropEnabled": false,
+      "backgroundColor": "#16171d"
+    }],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; media-src https:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "category": "Productivity",
+    "icon": ["icons/icon.png","icons/icon.icns","icons/icon.ico"]
+  }
+}
