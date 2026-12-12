@@ -13,7 +13,12 @@ const create = (title: string) => ({
   date: null,
   time: null,
 })
-type Context = { tasks: Task[]; conversation: { created?: { id: string }[] }[] }
+type Context = {
+  tasks: Task[]
+  conversation: { text: string; created?: { id: string }[]; review?: { status: string } }[]
+  pendingReview?: unknown
+  request: string
+}
 const defaultProfile = {
   enabled: true,
   obsidian: true,
@@ -33,9 +38,25 @@ async function setup(
   let profile = { ...defaultProfile }
   let failWrite = false
   const profiles: (typeof profile)[] = []
+  const threads = new Map<string, string>()
+  let failChat = false
   const settings = () => ({ profile, available: ['obsidian', 'telegram', 'email', 'calendar'] })
   await page.exposeFunction('nativeBridge', async (method: string, args: Record<string, string>) => {
     switch (method) {
+      case 'pip_chat_index':
+        return Array.from(threads.values(), (raw) => {
+          const { id, title, updated } = JSON.parse(raw)
+          return { id, title, updated }
+        }).sort((a, b) => b.updated - a.updated)
+      case 'pip_chat_read':
+        return threads.get(args.id)
+      case 'pip_chat_save':
+        if (failChat) throw Error('Disk full')
+        threads.set(args.id, args.raw)
+        return
+      case 'pip_chat_delete':
+        threads.delete(args.id)
+        return
       case 'pip_profile':
         return settings()
       case 'save_pip_profile':
@@ -85,6 +106,11 @@ async function setup(
     tasks,
     titles: () => tasks().map((task) => task.title),
     profiles,
+    threads,
+    disk: () => disk,
+    failChatSave: (fail: boolean) => {
+      failChat = fail
+    },
     failSave: () => {
       failWrite = true
     },
@@ -126,7 +152,7 @@ test('Pip remembers each integration and the independent shell switch across cha
   await expect(button('MCP on · 2')).toBeVisible()
   await expect(page.getByText('Shell on')).toBeVisible()
   await ask('Second request')
-  await expect(page.getByText('Response from Pip')).toBeVisible()
+  await expect(page.getByText('Response from Pip')).toHaveCount(2)
   expect(profiles[1]).toEqual({ ...defaultProfile, telegram: false, email: false, shell: true })
 })
 
@@ -253,4 +279,146 @@ test('auto-created tasks sync while the conversation stays open', async ({ page 
   } finally {
     await s.close()
   }
+})
+
+test('conversation, drafts and compact view survive reopening, with isolated threads and deletion', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 630 })
+  const requests: Context[] = []
+  const { ask, prompt, button, threads, disk, titles } = await setup(page, (ctx) => {
+    requests.push(ctx)
+    return ctx.request === 'Create a second list' ? [create('Keep me')] : []
+  })
+  const feed = page.getByRole('log', { name: 'Conversation' })
+  const reopen = () => page.getByRole('button', { name: /Ask Pip/ }).click()
+  await ask('Plan a quiet weekend')
+  await expect(feed).toContainText('Response from Pip')
+  await prompt.fill('My first draft')
+  await prompt.press('Shift+Enter')
+  await prompt.pressSequentially('second line')
+  await button('Compact view').click()
+  await expect(page.getByRole('region', { name: 'Chat history' })).toHaveCount(0)
+  await button('Close').click()
+  await reopen()
+  await expect(button('Open chats')).toBeVisible()
+  await expect(prompt).toHaveValue('My first draft\nsecond line')
+  await button('Open chats').click()
+  await button('New chat').click()
+  await expect(prompt).toHaveValue('')
+  await ask('Create a second list')
+  await expect(feed).toContainText('Keep me')
+  expect(requests[1].conversation).toEqual([])
+  await button('Plan a quiet weekend').click()
+  await expect(prompt).toHaveValue('My first draft\nsecond line')
+  await ask('What about Saturday?')
+  await expect(feed.getByText('Response from Pip')).toHaveCount(2)
+  expect(requests[2].conversation.map((m) => m.text)).toEqual([
+    'Plan a quiet weekend',
+    'Response from Pip',
+  ])
+  expect(disk()).not.toContain('quiet weekend')
+  await expect.poll(() => threads.size).toBe(2)
+  await page.reload()
+  await reopen()
+  await expect(feed).toContainText('What about Saturday?')
+  await button('Create a second list').click()
+  await expect(feed).toContainText('Keep me')
+  await button('Delete chat Create a second list').click()
+  await button('Cancel').click()
+  await expect(feed).toContainText('Keep me')
+  await button('Delete chat Create a second list').click()
+  await button('Delete').click()
+  await expect.poll(() => threads.size).toBe(1)
+  await expect(feed).not.toContainText('Keep me')
+  await expect(button('Plan a quiet weekend')).toBeVisible()
+  expect(titles()).toContain('Keep me')
+})
+
+test('questions keep proposals open, revisions replace them and applying remains in the same thread', async ({
+  page,
+}) => {
+  const requests: Context[] = []
+  const { ask, button, titles, prompt, threads } = await setup(page, (ctx) => {
+    requests.push(ctx)
+    if (!ctx.request.startsWith('Rename')) return []
+    return [{ ...create(ctx.request.slice(7)), kind: 'update', id: ctx.tasks[0].id }]
+  })
+  await ask('Rename Basil')
+  await expect(button('Apply 1 change')).toBeVisible()
+  await ask('Why this title?')
+  await expect(page.getByRole('log').getByText('Response from Pip')).toHaveCount(2)
+  expect(requests[1].pendingReview).toBeTruthy()
+  await expect(button('Apply 1 change')).toBeVisible()
+  await ask('Rename Lavender')
+  await expect(page.getByText(/Replaced by a later suggestion/)).toBeVisible()
+  await expect
+    .poll(() => JSON.parse([...threads.values()][0]).pending.changes[0].task.title)
+    .toBe('Lavender')
+  await page.reload()
+  await page.getByRole('button', { name: /Ask Pip/ }).click()
+  await button('Apply 1 change').click()
+  await expect.poll(titles).toEqual(['Lavender'])
+  await expect(page.getByText(/Applied · 1 change/)).toBeVisible()
+  await expect(prompt).toBeFocused()
+  await ask('How does that look?')
+  await expect.poll(() => requests.length).toBe(4)
+  expect(requests[3].pendingReview).toBeUndefined()
+  expect(requests[3].conversation.at(-1)?.review?.status).toBe('applied')
+  expect(requests[3].tasks[0].title).toBe('Lavender')
+})
+
+test('a saved review cannot overwrite a later manual task edit', async ({ page }) => {
+  const { ask, button, titles } = await setup(page, (ctx) => [
+    { ...create('Old suggestion'), kind: 'update', id: ctx.tasks[0].id },
+  ])
+  await ask('Rename the task')
+  await expect(button('Apply 1 change')).toBeVisible()
+  await button('Close').click()
+  await button('Original').click()
+  await page.getByRole('dialog').getByRole('textbox').first().fill('New decision')
+  await button('Save changes').click()
+  await page.getByRole('button', { name: /Ask Pip/ }).click()
+  await expect(button('Apply 1 change')).toBeDisabled()
+  await expect(page.getByText(/These items changed/)).toBeVisible()
+  await button('Discard').click()
+  await expect(button('Apply 1 change')).toHaveCount(0)
+  expect(titles()).toEqual(['New decision'])
+})
+
+test('failed chat writes can be retried without sending the same request twice', async ({ page }) => {
+  const { ask, button, titles, failChatSave, threads, profiles } = await setup(page, () => [
+    create('Save once'),
+  ])
+  failChatSave(true)
+  await ask('Add one')
+  await expect(page.getByRole('alert')).toContainText('Chat not saved')
+  await expect.poll(titles).toEqual(['Original', 'Save once'])
+  failChatSave(false)
+  await button('Retry save').click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect.poll(() => threads.size).toBe(1)
+  expect(profiles).toHaveLength(1)
+})
+
+test('filtering draft titles opens the right chat and erasing a draft leaves no blank threads', async ({
+  page,
+}) => {
+  const { button, prompt, threads, profiles } = await setup(page, () => [])
+  for (const title of ['Laundry', 'Seedlings', 'Walk', 'Gifts', 'Weekend']) {
+    await prompt.fill(title)
+    await button('New chat').click()
+    await expect(prompt).toHaveValue('')
+  }
+  await page.getByRole('searchbox', { name: 'Filter chats' }).fill('seed')
+  await expect(button('Laundry')).toHaveCount(0)
+  await button('Seedlings').click()
+  await expect(prompt).toHaveValue('Seedlings')
+  await prompt.clear()
+  await button('Close').click()
+  await expect.poll(() => threads.size).toBe(4)
+  await page.getByRole('button', { name: /Ask Pip/ }).click()
+  await expect(button('Laundry')).toBeVisible()
+  await expect(button('Seedlings')).toHaveCount(0)
+  expect(profiles).toHaveLength(0)
 })

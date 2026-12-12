@@ -65,7 +65,13 @@ Use **Pause farm** to freeze the farm and the current spell of good weather, inc
 
 Daybloom launches the locally installed Codex CLI with your ChatGPT login. Run `codex login status` to check that the CLI is signed in. Use `codex login` if necessary. Daybloom removes the OpenAI and Codex API key environment variables from the child process.
 
-Ask “Add a high priority task to call the dentist at 3 PM.” Pip creates the task immediately and shows its title and schedule. Keep chatting to correct it. Existing task edits, deletions and daily goal changes still wait for review. In a mixed request, discarding the pending changes keeps the new tasks. Daybloom validates the full response before creating anything. Closing the dialog ends the conversation.
+Open **Ask Pip** with **⌘ J**. Chat about a project, compare options and ask follow-up questions. For example, ask “Give me two ways to prepare for the design review.” Then try “Add the second one for tomorrow.” Press **Enter** to send or **Shift + Enter** for a new line.
+
+**Compact view** gives you a smaller window for quick requests. **Open chats** brings back the history sidebar. Both views share the same conversation and draft. Use **New chat** to start with fresh context. Select a title to return to a conversation. With five or more chats you can filter by title. To remove a chat, use its trash button and confirm. Your tasks stay in the planner.
+
+Ask “Add a high priority task to call the dentist at 3 PM.” Pip creates the task immediately and shows its title and schedule. Keep chatting to correct it. Existing task edits, deletions and daily goal changes still wait for review. In a mixed request, discarding the pending changes keeps the new tasks. Daybloom validates the full response before creating anything. Applying or discarding a proposal keeps the conversation open. You can discuss a pending proposal before applying it. A revised proposal replaces the earlier one. If the underlying task or goal changed, ask Pip for an updated proposal.
+
+Closing the dialog stops an in-flight request. Unanswered prompts stay as drafts. Daybloom saves conversations and drafts in individual JSON files under `pip-chats/` in its app data directory, outside sync and workspace exports. On macOS the folder is `~/Library/Application Support/com.daybloom.desktop/pip-chats/`. Messages can contain private content from your connected accounts. Files use owner-only permissions on macOS and are stored as plain text.
 
 ### Pip profile
 
@@ -82,7 +88,7 @@ Pip can search and read the following sources when you ask. Try “Check my cale
 
 Daybloom uses a fresh, ephemeral Codex session for each request. It reads the three named server definitions from `$CODEX_HOME/config.toml` (normally `~/.codex/config.toml`) and applies a read-only tool list to each. Server and tool exclusions are respected. Only the listed Calendar reads are enabled among Codex apps. Other MCP servers, plugins, hooks and web search are excluded. Check local server configuration with `codex mcp list`. The app leaves your ordinary Codex profile untouched. Pip uses `gpt-6.1-sol` in both modes. Set `DAYBLOOM_CODEX_MODEL` in the app’s launch environment to change it.
 
-Codex receives task data including notes, project names, goals, recent messages and any results Pip reads. Disabling a source stops new reads. Close the chat to clear earlier messages. The shell, if enabled, can read files accessible to the Codex sandbox. Only use trusted server definitions.
+Codex receives task data including notes, project names, goals, recent messages and any results Pip reads. Disabling a source stops new reads. Start a new chat to leave earlier messages out of the next request. Pip receives up to 12 recent completed exchanges from the active conversation, along with any pending proposal. The shell, if enabled, can read files accessible to the Codex sandbox. Only use trusted server definitions.
 
 The app sends prompts over standard input and reads a structured response from its cache directory. The response file is removed after reading. There is no task server, local listening port or separate database process in the packaged app.
 
@@ -131,7 +137,7 @@ The sync tests launch isolated Rust servers on loopback with disposable tokens a
 
 The five-year simulation in `scripts/soak.ts` exercises the production clock across 10,040 hours of sessions, including batches, quiet days, weekends, long breaks, automatic trips and daily save reloads. It uses sample data in memory.
 
-Optional live tests use your signed-in subscription with sample tasks, check tool discovery for the four integrations above and run a read-only shell command. Build the matching application first so the test harness can start its stdio entry point.
+Optional live tests use your signed-in subscription with sample tasks, verify a two-turn conversation, check tool discovery for the four integrations above and run a read-only shell command. Build the matching application first so the test harness can start its stdio entry point.
 
 ```sh
 cargo build --locked --manifest-path src-tauri/Cargo.toml --release

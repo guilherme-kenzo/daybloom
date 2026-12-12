@@ -62,12 +62,14 @@ export function Modal({
       }}
     >
       <div className="dialog-inner">
-        <header>
-          <h2>{title}</h2>
-          <button className="icon" onClick={close} aria-label="Close">
-            <X size={19} />
-          </button>
-        </header>
+        {kind !== 'assistant' && (
+          <header>
+            <h2>{title}</h2>
+            <button className="icon" onClick={close} aria-label="Close">
+              <X size={19} />
+            </button>
+          </header>
+        )}
         {children}
       </div>
     </dialog>
@@ -587,7 +589,7 @@ export function Settings({
         </div>
       ))}
       <div className="credits">
-        <Pixel name="sprout" size={20} /> Daybloom · 0.7.3
+        <Pixel name="sprout" size={20} /> Daybloom · 0.7.4
       </div>
     </div>
   )

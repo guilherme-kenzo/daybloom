@@ -1,17 +1,29 @@
+import { Bubble, ChatLibrary } from './ChatViews'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { ArrowUp, Check, LoaderCircle, Plug, SlidersHorizontal, Square, Sparkles } from 'lucide-react'
+import {
+  ArrowUp,
+  Check,
+  ChevronUp,
+  LoaderCircle,
+  Maximize2,
+  Minimize2,
+  Plug,
+  Plus,
+  SlidersHorizontal,
+  Square,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import { desktop } from './storage'
-import { day, labelDate, shortTime, type Change, type Data } from './model'
-import { preparePlan, describe } from './agent'
+import { day, type Change, type Data } from './model'
+import { preparePlan } from './agent'
 import { Pixel } from './FarmView'
 import { ProfileError, ProfileOptions, usePipProfile } from './PipProfile'
+import { completeTurn, recent, resolveReview, reviewCurrent, type Message } from './chats'
+import { usePipChats } from './usePipChats'
 
-type Message = {
-  from: 'you' | 'pip'
-  text: string
-  created?: { id: string; title: string; schedule: string }[]
-}
+const compactKey = 'daybloom.pip.compact'
 export function Assistant({
   data,
   apply,
@@ -23,20 +35,25 @@ export function Assistant({
   setEditing: (busy: boolean) => void
   close: () => void
 }) {
-  const [messages, setMessages] = useState<Message[]>([])
-  const [value, setValue] = useState('')
-  const [changes, setChanges] = useState<Change[]>([])
-  const [working, setWorking] = useState(false)
+  const history = usePipChats()
+  const { chat } = history
+  const [sending, setSending] = useState<Message | null>(null)
+  const [compact, setCompact] = useState(() => localStorage.getItem(compactKey) === 'true')
   const access = usePipProfile()
   const [customize, setCustomize] = useState(false)
-  const canSend = !!access.profile && !access.busy && !access.error && !!value.trim()
   const [error, setError] = useState('')
   const feed = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const pending = useRef(false)
   const commit = useRef(apply)
-  // The farm keeps advancing while Codex works. Use the latest workspace,
-  // and never commit a late result after Stop or closing the dialog.
+  const working = !!sending
+  const locked = working || history.busy
+  const canSend = !!access.profile && !access.busy && !access.error && !!chat.draft.trim() && !locked
+  const changes = chat.pending?.changes
+  const stale = !!changes && !reviewCurrent(chat, data)
+
+  // Farm ticks continue while Pip is working. Use the latest commit function,
+  // and don't let a late reply mutate the workspace after Stop or Close.
   useLayoutEffect(() => {
     commit.current = apply
   }, [apply])
@@ -47,23 +64,40 @@ export function Assistant({
     [],
   )
   useLayoutEffect(() => {
-    setEditing(working || changes.length > 0)
-  }, [working, changes.length, setEditing])
+    setEditing(working)
+  }, [working, setEditing])
   useLayoutEffect(() => {
-    if (!working && !customize) input.current?.focus()
-  }, [working, customize])
-  const scroll = () => requestAnimationFrame(() => feed.current?.scrollTo(0, feed.current.scrollHeight))
-  async function ask() {
-    if (working || pending.current || !canSend) return
+    if (!locked && !customize) input.current?.focus()
+  }, [locked, customize, chat.id, compact])
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.min(el.scrollHeight + 2, 106) + 'px'
+  }, [chat.draft, working, compact, customize])
+  useLayoutEffect(() => {
+    const el = feed.current
+    if (!el || customize) return
+    // Start long replies at their first line instead of skipping to the end.
+    const last = el.lastElementChild as HTMLElement | null
+    el.scrollTop = last && last.clientHeight > el.clientHeight ? last.offsetTop : el.scrollHeight
+  }, [chat.id, chat.messages.length, working, customize, error, compact])
+
+  function resetView() {
     setCustomize(false)
-    pending.current = true
     setError('')
-    setChanges([])
-    setWorking(true)
-    const history: Message[] = [...messages, { from: 'you', text: value.trim() }]
-    setMessages(history)
-    setValue('')
-    scroll()
+  }
+
+  async function ask() {
+    if (!canSend || pending.current) return
+    const user: Message = { from: 'you', text: chat.draft.trim(), at: Date.now() }
+    pending.current = true
+    setSending(user)
+    setCustomize(false)
+    setError('')
+    // Keep the draft until a validated reply arrives. Stopped or failed
+    // requests never enter the conversation sent on later turns.
+    void history.flush()
     const today = day()
     const context = JSON.stringify({
       today,
@@ -75,207 +109,249 @@ export function Assistant({
         ...t,
         project: data.projects.find((p) => p.id === t.project)?.name || '',
       })),
-      conversation: messages.slice(-8),
-      request: value.trim(),
+      conversation: recent(chat),
+      pendingReview: stale ? 'outdated' : changes,
+      request: user.text,
     })
     try {
       const result = await invoke<string>('ask_agent', { context, profile: access.profile })
-      if (!pending.current) throw new Error('Request stopped.')
+      if (!pending.current) throw Error('Request stopped.')
       const plan = preparePlan(result, data, today)
-      const reply: Message = { from: 'pip', text: plan.message }
-      if (plan.creates.length) {
-        reply.created = plan.creates.map(({ task }) => ({
-          id: task.id,
-          title: task.title,
-          schedule: [
-            task.date ? labelDate(task.date) : 'No date',
-            task.time && shortTime(task.time),
-            data.projects.find((project) => project.id === task.project)?.name,
-          ]
-            .filter(Boolean)
-            .join(' · '),
-        }))
+      const next = completeTurn(chat, user, plan, data)
+      if (plan.creates.length)
         commit.current(plan.creates, plan.creates.length === 1 ? 'Task created' : 'Tasks created')
-      }
-      setChanges(plan.review)
-      setMessages([...history, reply])
+      history.update(next)
     } catch (e) {
       setError(String(e))
-      setValue(value)
     } finally {
       pending.current = false
-      setWorking(false)
-      scroll()
+      setSending(null)
     }
   }
+
+  function resolve(accept: boolean) {
+    if (!changes || locked) return
+    if (accept) {
+      if (!reviewCurrent(chat, data)) return
+      apply(changes)
+    }
+    history.update(resolveReview(chat, accept ? 'applied' : 'discarded'))
+    input.current?.focus()
+  }
+
   return (
-    <div className="assistant">
-      {customize && <ProfileOptions access={access} />}
-      <div className="conversation" ref={feed} hidden={customize}>
-        {!messages.length && (
-          <div className="greeting">
-            <Pixel name="farmer" size={54} />
-            <h2>How can I help?</h2>
-            <p>Ask Pip to organize tasks, set a goal or plan your day.</p>
-            {[
-              'Plan my day around my daily goal',
-              access.profile?.enabled && access.profile.calendar && access.available.includes('calendar')
-                ? 'Check my calendar and find a free hour tomorrow'
-                : 'Move unfinished tasks to tomorrow',
-              'Add a high priority task to call the dentist at 3 PM',
-            ].map((q) => (
-              <button
-                className="suggestion"
-                key={q}
-                onClick={() => {
-                  setValue(q)
-                  input.current?.focus()
-                }}
-              >
-                <Sparkles size={14} />
-                {q}
-              </button>
-            ))}
-          </div>
-        )}
-        {messages.map((m, i) => (
-          <div className={'message ' + m.from} key={i}>
-            {m.text}
-            {m.created && (
-              <div className="created-tasks" role="status">
-                <div>
-                  <Check size={14} /> Created{' '}
-                  {m.created.length === 1 ? '1 task' : m.created.length + ' tasks'}
-                </div>
-                {m.created.map((task) => (
-                  <div key={task.id}>
-                    <strong>{task.title}</strong>
-                    <small>{task.schedule}</small>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-        {working && (
-          <div className="row hint">
-            <LoaderCircle size={16} className="spin" /> Working with Codex…
-          </div>
-        )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        {changes.map((c, i) => {
-          const [action, title, details] = describe(c, data)
-          return (
-            <div key={i} className="plan-item">
-              <small className={action === 'Delete' ? 'danger' : ''}>{action}</small>
-              <strong>{title}</strong>
-              {details && <small>{details}</small>}
-            </div>
-          )
-        })}
-      </div>
-      {!customize && changes.length > 0 && (
-        <div className="actions">
-          <button
-            className="subtle"
-            onClick={() => {
-              setChanges([])
-              setMessages([...messages, { from: 'you', text: 'Discarded the pending changes.' }])
-            }}
-          >
-            Discard
-          </button>
-          <button
-            className="primary"
-            onClick={() => {
-              apply(changes)
-              close()
-            }}
-          >
-            <Check size={16} />
-            Apply {changes.length} {changes.length === 1 ? 'change' : 'changes'}
-          </button>
-        </div>
-      )}
-      {desktop ? (
-        <>
-          <ProfileError access={access} />
-          <div className="prompt">
-            <textarea
-              disabled={working}
-              rows={2}
-              value={value}
-              ref={input}
-              autoFocus
-              onChange={(e) => setValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  void ask()
-                }
+    <div className={'pip-shell ' + (compact ? 'pip-compact' : 'wide')}>
+      {desktop && !compact && <ChatLibrary history={history} locked={locked} reset={resetView} />}
+      <div className="chat-pane">
+        <header className="chat-header">
+          <h2>Ask Pip</h2>
+          {desktop && compact && (
+            <button
+              className="icon"
+              title="New chat"
+              aria-label="New chat"
+              disabled={locked}
+              onClick={() => {
+                resetView()
+                void history.open()
               }}
-              placeholder="Ask Pip anything about your tasks…"
-            />
-            <div className="row">
-              <div className="pip-controls">
+            >
+              <Plus size={18} />
+            </button>
+          )}
+          {desktop && (
+            <button
+              className="text-button"
+              title={compact ? 'Open chats' : 'Compact view'}
+              onClick={() => {
+                localStorage.setItem(compactKey, String(!compact))
+                setCompact(!compact)
+              }}
+            >
+              {compact ? <Maximize2 size={15} /> : <Minimize2 size={15} />}
+              {compact ? 'Open chats' : 'Compact view'}
+            </button>
+          )}
+          <button className="icon" onClick={close} aria-label="Close">
+            <X size={19} />
+          </button>
+        </header>
+        {customize && (
+          <div className="chat-options">
+            <ProfileOptions access={access} />
+          </div>
+        )}
+        <div
+          className="conversation"
+          ref={feed}
+          hidden={customize}
+          role="log"
+          aria-label="Conversation"
+          aria-live="polite"
+        >
+          {!chat.messages.length && !sending && !history.busy && (
+            <div className="greeting">
+              <Pixel name="farmer" size={56} />
+              <h2>What’s on your mind?</h2>
+              <p>Talk through an idea, plan your day or add a task.</p>
+              {[
+                'Help me break down a project',
+                access.profile?.enabled &&
+                access.profile.calendar &&
+                access.available.includes('calendar')
+                  ? 'Check my calendar and find a free hour tomorrow'
+                  : 'Plan my day around my daily goal',
+                'Add a high priority task to call the dentist at 3 PM',
+              ].map((q) => (
                 <button
-                  className={'tool-mode ' + (access.profile?.enabled ? 'active' : '')}
-                  onClick={() => access.toggle('enabled')}
-                  aria-pressed={access.profile?.enabled ?? false}
-                  title="Toggle MCP integrations"
-                  disabled={working || access.busy || !access.profile}
-                >
-                  <Plug size={15} />
-                  {access.label}
-                </button>
-                <button
-                  className={'tool-mode ' + (customize ? 'active' : '')}
-                  disabled={working || !access.profile}
-                  aria-expanded={customize}
-                  aria-label="Customize Pip profile"
-                  title="Customize Pip profile"
-                  onClick={() => setCustomize(!customize)}
-                >
-                  <SlidersHorizontal size={15} />
-                  {customize ? 'Done' : 'Profile'}
-                </button>
-                {access.profile?.shell && <small>Shell on</small>}
-              </div>
-              {working ? (
-                <button
-                  className="primary"
-                  aria-label="Stop"
+                  className="suggestion"
+                  key={q}
                   onClick={() => {
-                    pending.current = false
-                    void invoke('cancel_agent')
+                    history.edit(q)
+                    input.current?.focus()
                   }}
                 >
-                  <Square size={15} />
+                  <Sparkles size={14} />
+                  {q}
                 </button>
-              ) : (
-                <button
-                  className="primary"
-                  disabled={!canSend}
-                  aria-label="Send"
-                  onClick={() => void ask()}
-                >
-                  <ArrowUp size={17} />
+              ))}
+            </div>
+          )}
+          {chat.messages.map((m, i) => (
+            <Bubble key={chat.id + i} message={m} />
+          ))}
+          {sending && (
+            <>
+              <Bubble message={sending} />
+              <div className="thinking">
+                <Pixel name="farmer" size={28} />
+                <LoaderCircle size={15} className="spin" />
+                Pip is thinking…
+              </div>
+            </>
+          )}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="chat-footer">
+          {history.error && (
+            <div className="error" role="alert">
+              {history.error}
+              {history.dirty && (
+                <button className="text-button" onClick={() => void history.flush()}>
+                  Retry save
                 </button>
               )}
             </div>
-          </div>
-          <small className="disclosure">
-            Codex receives your tasks, goals and this chat. New tasks are added automatically. You review
-            other changes.
-          </small>
-        </>
-      ) : (
-        <p className="hint">Open the Daybloom desktop app to use your Codex subscription.</p>
-      )}
+          )}
+          {desktop ? (
+            <>
+              <ProfileError access={access} />
+              {!customize && changes && (
+                <div className="chat-actions">
+                  {stale ? (
+                    <span>These items changed. Ask Pip for an updated proposal.</span>
+                  ) : (
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        const review =
+                          feed.current?.querySelector<HTMLDetailsElement>('.chat-review.pending')
+                        if (review) {
+                          review.open = true
+                          review.scrollIntoView({ block: 'start' })
+                        }
+                      }}
+                    >
+                      <ChevronUp size={14} />
+                      Review
+                    </button>
+                  )}
+                  <button className="subtle" disabled={locked} onClick={() => resolve(false)}>
+                    Discard
+                  </button>
+                  <button className="primary" disabled={locked || stale} onClick={() => resolve(true)}>
+                    <Check size={16} />
+                    Apply {changes.length} {changes.length === 1 ? 'change' : 'changes'}
+                  </button>
+                </div>
+              )}
+              <div className="prompt">
+                <textarea
+                  disabled={locked}
+                  rows={1}
+                  value={working ? '' : chat.draft}
+                  ref={input}
+                  autoFocus
+                  onChange={(e) => history.edit(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      void ask()
+                    }
+                  }}
+                  placeholder="Ask Pip anything about your tasks…"
+                />
+                <div className="row">
+                  <div className="pip-controls">
+                    <button
+                      className={'tool-mode ' + (access.profile?.enabled ? 'active' : '')}
+                      onClick={() => access.toggle('enabled')}
+                      aria-pressed={access.profile?.enabled ?? false}
+                      title="Toggle MCP integrations"
+                      disabled={working || access.busy || !access.profile}
+                    >
+                      <Plug size={15} />
+                      {access.label}
+                    </button>
+                    <button
+                      className={'tool-mode ' + (customize ? 'active' : '')}
+                      disabled={working || !access.profile}
+                      aria-expanded={customize}
+                      aria-label="Customize Pip profile"
+                      title="Customize Pip profile"
+                      onClick={() => setCustomize(!customize)}
+                    >
+                      <SlidersHorizontal size={15} />
+                      {customize ? 'Done' : 'Profile'}
+                    </button>
+                    {access.profile?.shell && <small>Shell on</small>}
+                  </div>
+                  {working ? (
+                    <button
+                      className="primary"
+                      aria-label="Stop"
+                      onClick={() => {
+                        pending.current = false
+                        void invoke('cancel_agent')
+                      }}
+                    >
+                      <Square size={15} />
+                    </button>
+                  ) : (
+                    <button
+                      className="primary"
+                      disabled={!canSend}
+                      aria-label="Send"
+                      onClick={() => void ask()}
+                    >
+                      <ArrowUp size={17} />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <small className="disclosure">
+                Codex receives your tasks, goals and recent messages. New tasks are added immediately.
+              </small>
+            </>
+          ) : (
+            <p className="hint">Open the Daybloom desktop app to use your Codex subscription.</p>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

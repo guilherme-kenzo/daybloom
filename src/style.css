@@ -1230,14 +1230,296 @@ dialog.journal {
   color: var(--quiet);
 }
 dialog.assistant {
-  width: min(540px, 92vw);
+  width: fit-content;
+  max-width: 96vw;
 }
-.conversation {
-  max-height: max(280px, 42vh);
+dialog.assistant .dialog-inner {
+  padding: 0;
+  overflow: hidden;
+}
+.pip-shell {
+  display: flex;
+  width: min(922px, 94vw);
+  height: min(716px, 90vh);
+}
+.pip-shell.pip-compact {
+  width: min(565px, 94vw);
+  height: min(563px, 90vh);
+}
+.chat-library,
+.chat-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.chat-library {
+  width: min(230px, 25vw);
+  background: #1e1d27;
+  padding: 0 12px;
+  border-right: 1px solid var(--border);
+}
+.chat-pane {
+  flex: 1;
+}
+.chat-library h3,
+.chat-header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  height: 60px;
+}
+.chat-library h3 {
+  font-size: 14px;
+  padding-left: 9px;
+  font-weight: 600;
+  color: var(--body);
+}
+.chat-library h3 svg,
+.chat-link svg {
+  color: var(--muted);
+  flex: none;
+}
+.chat-local {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--muted);
+  padding: 17px 8px;
+  font-size: 11.5px;
+  border-top: 1px solid var(--border);
+}
+.new-chat {
+  background: var(--accent-soft);
+  border: 1px solid #bb9dff2e;
+  color: #cfbcff;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  justify-content: flex-start;
+}
+.new-chat:hover {
+  background: #baa3ff30;
+}
+.chat-index {
+  flex: 1;
   overflow: auto;
+  margin: 12px -5px 4px;
+  padding: 0 5px;
+}
+.chat-index > p {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin: 10px;
+}
+.chat-entry,
+.chat-confirm {
+  display: flex;
+  align-items: center;
+  margin-bottom: 3px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+.chat-entry {
+  padding-right: 5px;
+}
+.chat-entry:hover,
+.chat-confirm {
+  background: #ffffff06;
+}
+.chat-entry.selected {
+  background: #373244;
+}
+.chat-link {
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 4px 10px 10px;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.chat-link svg {
+  margin-top: 1px;
+}
+.selected .chat-link svg {
+  color: var(--accent);
+}
+.chat-link span {
+  min-width: 0;
+}
+.chat-link strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  overflow: hidden;
+  font-weight: 540;
+}
+.chat-library input.chat-filter {
+  padding: 8px 10px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.chat-review .plan-item strong {
+  color: var(--body);
+}
+.chat-link small,
+.chat-confirm small {
+  margin-top: 5px;
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.chat-entry .icon {
+  opacity: 0;
+}
+.chat-entry:is(.selected, :hover, :focus-within) .icon {
+  opacity: 1;
+}
+.chat-entry .icon:hover {
+  color: #ffb8b4;
+}
+.chat-confirm {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 10px;
+}
+.chat-confirm > div {
+  display: flex;
+  gap: 5px;
+  margin-top: 9px;
+}
+.chat-confirm button {
+  height: 28px;
+  font-size: 12px;
+  padding: 0 9px;
+}
+.chat-header {
+  padding: 0 20px 0 25px;
+  border-bottom: 1px solid var(--border);
+}
+.chat-header h2 {
+  flex: 1;
+  font-size: 18px;
+}
+.chat-header .text-button {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 0 9px;
+  height: 30px;
+}
+.conversation,
+.chat-options {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   font-size: 14px;
   line-height: 1.55;
-  padding: 0 3px;
+  padding: 18px 24px;
+}
+.chat-options,
+.conversation:has(.greeting) {
+  display: flex;
+  flex-direction: column;
+}
+.chat-options[hidden],
+.conversation[hidden] {
+  display: none;
+}
+.chat-options .pip-options,
+.greeting {
+  flex: none;
+  max-width: 490px;
+  width: 100%;
+  margin: auto;
+}
+.chat-footer {
+  padding: 0 22px 15px;
+}
+.chat-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.chat-actions > :first-child {
+  margin-right: auto;
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.chat-actions button {
+  height: 32px;
+  padding: 0 11px;
+}
+.turn {
+  display: flex;
+  gap: 11px;
+  margin-bottom: 20px;
+}
+.turn:last-child {
+  margin-bottom: 0;
+}
+.turn > div {
+  min-width: 0;
+  max-width: 92%;
+}
+.turn.you {
+  justify-content: flex-end;
+}
+.turn.you > div {
+  max-width: 85%;
+}
+.turn-label,
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin: 0 0 5px;
+  color: var(--muted);
+}
+.turn-label strong {
+  color: var(--body);
+  font-size: 13px;
+  font-weight: 610;
+}
+.turn-label time {
+  font-size: 11px;
+}
+.turn.you .turn-label {
+  justify-content: flex-end;
+}
+.pip-face {
+  background: #bfa7ff15;
+  border-radius: 12px;
+  padding: 5px;
+  align-self: flex-start;
+  display: flex;
+}
+.thinking {
+  margin: 8px 0;
+}
+.chat-review {
+  margin-top: 10px;
+  color: var(--muted);
+}
+.chat-review summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 580;
+}
+.chat-review.pending summary {
+  color: var(--accent);
+}
+.chat-review.applied summary {
+  color: #78d7ad;
 }
 .greeting {
   display: flex;
@@ -1272,14 +1554,19 @@ dialog.assistant {
   border: 1px solid #bb9dff52;
   border-radius: 12px;
   padding: 11px;
-  margin-top: 18px;
+  margin-top: 0;
+}
+.prompt:focus-within {
+  border-color: #bba2ff91;
 }
 .prompt textarea {
   background: none;
   border: none;
   box-shadow: none;
   resize: none;
-  min-height: 45px;
+  min-height: 32px;
+  display: block;
+  line-height: 1.45;
   padding: 3px;
 }
 .prompt .row {
@@ -1374,15 +1661,16 @@ dialog.assistant {
   -webkit-user-select: text;
 }
 .message {
-  margin-bottom: 14px;
-  color: #e5defb;
+  line-height: 1.63;
+  font-size: 14px;
+  color: #e5e1ef;
 }
 .message.you {
   margin-left: auto;
   background: #39314e;
   width: fit-content;
-  max-width: 88%;
-  border-radius: 12px;
+  max-width: 100%;
+  border-radius: 13px 3px 13px 13px;
   padding: 10px 13px;
 }
 .created-tasks {
