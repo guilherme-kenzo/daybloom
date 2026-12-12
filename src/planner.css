@@ -166,28 +166,21 @@ dialog:has(.task-editor) {
   opacity: 0.78;
   cursor: pointer;
 }
-.time-box {
-  position: relative;
-  display: block;
-}
-.time-box span {
-  pointer-events: none;
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
+.add-schedule {
+  height: 40px;
+  justify-content: flex-start;
+  padding: 0 11px;
   font-size: 13px;
-  font-weight: 450;
-  color: #aaa5bd;
+  font-weight: 480;
+  color: #bbb6ce;
+  border: 1px solid #ffffff20;
+  background: #1b1a24;
+  border-radius: 9px;
 }
-.time-box.no-time input:not(:focus)::-webkit-datetime-edit {
-  opacity: 0;
-}
-.time-box.no-time input:not(:focus)::-webkit-date-and-time-value {
-  opacity: 0;
-}
-.time-box input:focus + span {
-  display: none;
+.add-schedule:enabled:hover {
+  background: #252430;
+  border-color: #ffffff38;
+  color: var(--text);
 }
 .short-dates {
   display: flex;

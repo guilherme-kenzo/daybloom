@@ -1,5 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, Download, Search, Trash2, Upload, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Download,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
 import {
   clearSamples,
   colors,
@@ -59,6 +70,64 @@ export function Modal({
     </dialog>
   )
 }
+// WebKit exposes a sample value for empty native time controls even when
+// their placeholder is visually hidden. Only mount the editor on demand.
+function ScheduleField({
+  type,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  type: 'date' | 'time'
+  value: string
+  onChange: (value: string) => void
+  disabled?: boolean
+}) {
+  const [editing, setEditing] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  const date = type === 'date'
+  const label = date ? 'Due date' : 'Time'
+  const Icon = date ? CalendarDays : Clock3
+  useLayoutEffect(() => {
+    if (!editing || !field.current || field.current === document.activeElement) return
+    field.current.focus()
+    // Native pickers are optional. Keyboard entry still works without one.
+    try {
+      field.current.showPicker?.()
+    } catch {
+      // Some webviews limit opening the picker programmatically.
+    }
+  }, [editing])
+  return (
+    <div className="field">
+      {label}
+      {value || (editing && !disabled) ? (
+        <input
+          ref={field}
+          aria-label={label}
+          type={type}
+          min={date ? '0001-01-01' : undefined}
+          max={date ? '9999-12-31' : undefined}
+          value={value}
+          onFocus={() => setEditing(true)}
+          onBlur={() => setEditing(false)}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <button
+          type="button"
+          className="add-schedule"
+          disabled={disabled}
+          onClick={() => setEditing(true)}
+        >
+          <Icon size={15} aria-hidden />
+          {disabled ? 'Choose a date first' : date ? 'Add date' : 'Add time'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function TaskEditor({
   initial,
   data,
@@ -136,30 +205,17 @@ export function TaskEditor({
             onChange={(project) => patch({ project })}
           />
         </div>
-        <label>
-          Due date
-          <input
-            aria-label="Due date"
-            type="date"
-            value={t.date}
-            min="0001-01-01"
-            max="9999-12-31"
-            onChange={(e) => patch({ date: e.target.value, time: e.target.value ? t.time : '' })}
-          />
-        </label>
-        <label>
-          Time
-          <span className={'time-box ' + (!t.time ? 'no-time' : '')}>
-            <input
-              type="time"
-              aria-label="Time"
-              disabled={!t.date}
-              value={t.time}
-              onChange={(e) => patch({ time: e.target.value })}
-            />
-            {!t.time && <span aria-hidden>{t.date ? 'Add time' : 'Choose a date first'}</span>}
-          </span>
-        </label>
+        <ScheduleField
+          type="date"
+          value={t.date}
+          onChange={(date) => patch({ date, time: date ? t.time : '' })}
+        />
+        <ScheduleField
+          type="time"
+          disabled={!t.date}
+          value={t.time}
+          onChange={(time) => patch({ time })}
+        />
       </div>
       <div className="short-dates" role="group" aria-label="Schedule">
         {(
@@ -514,7 +570,7 @@ export function Settings({
         </div>
       ))}
       <div className="credits">
-        <Pixel name="sprout" size={20} /> Daybloom · 0.5.0
+        <Pixel name="sprout" size={20} /> Daybloom · 0.5.1
       </div>
     </div>
   )
