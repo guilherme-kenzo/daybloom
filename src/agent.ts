@@ -61,7 +61,8 @@ export function describe(c: Change, d: Data) {
       [t.date || 'No date', t.time].filter(Boolean).join(' '),
     (!old || old.project !== t.project) &&
       (d.projects.find((p) => p.id === t.project)?.name || 'No project'),
-    (!old || old.priority !== t.priority) && priorities[t.priority] + ' priority',
+    (!old || old.priority !== t.priority) &&
+      (t.priority ? priorities[t.priority] + ' priority' : 'No priority'),
     (old?.notes ?? '') !== t.notes && (t.notes || 'Clear notes'),
   ]
     .filter(Boolean)
