@@ -47,7 +47,7 @@ import { GoalEditor, Modal, ProjectEditor, SearchTasks, Settings, TaskEditor } f
 import { Assistant } from './Assistant'
 import { Routine } from './game/autoplay'
 
-type Panel = 'settings' | 'search' | 'assistant' | 'journal' | 'goal' | Task | Project | null
+type Panel = 'settings' | 'search' | 'assistant' | 'journal' | 'map' | 'goal' | Task | Project | null
 const nav = [
   { id: 'today', name: 'Today', icon: Sun },
   { id: 'upcoming', name: 'Upcoming', icon: CalendarDays },
@@ -58,6 +58,7 @@ const hints: Record<string, string> = {
   search: 'Search tasks',
   assistant: 'Ask Pip',
   journal: 'Farm journal',
+  map: 'Farm journal',
   goal: 'Daily goal',
 }
 function App({ initial }: { initial: Data }) {
@@ -331,6 +332,7 @@ function App({ initial }: { initial: Data }) {
             collapse={() => hide(true)}
             pause={() => patch({ farm: { ...advance(farm, Date.now()), paused: !farm.paused } })}
             journal={() => open('journal')}
+            atlas={() => open('map')}
             bonus={bonus}
           />
         )}
@@ -442,8 +444,14 @@ function App({ initial }: { initial: Data }) {
         </section>
       </main>
       {panel && (
-        <Modal title={panelTitle} close={close} kind={typeof panel === 'string' ? panel : ''}>
-          {panel === 'journal' && <Journal farm={farm} buy={buy} />}
+        <Modal
+          title={panelTitle}
+          close={close}
+          kind={panel === 'map' ? 'journal' : typeof panel === 'string' ? panel : ''}
+        >
+          {(panel === 'journal' || panel === 'map') && (
+            <Journal farm={farm} buy={buy} showMap={panel === 'map'} />
+          )}
           {panel === 'settings' && (
             <Settings
               data={data}

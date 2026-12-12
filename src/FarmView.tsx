@@ -4,7 +4,8 @@ import { condition, pace, upgrades, type Farm } from './farm'
 import { View } from './game/view'
 import { Painter, loadArt } from './game/paint'
 import { skills, items, people, weather, seasons, seasonsOf, favors } from './game/state'
-import { chapters, deliveryFor } from './game/story'
+import { Atlas } from './Atlas'
+import { chapters, deliveryFor, correspondents, cargo, postIndex } from './game/story'
 import { region } from './game/map'
 import { sprite, iconStyle } from './game/art'
 import type { Data } from './model'
@@ -39,6 +40,7 @@ function Valley({
   motion: boolean
   place: { current: HTMLSpanElement | null }
 }) {
+  const caption = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [error, setError] = useState(false)
   const settings = useRef({ view, scene, motion })
@@ -68,6 +70,7 @@ function Valley({
         const now = view.sample(Date.now(), scene, run)
         try {
           painter.paint(now)
+          if (caption.current) caption.current.hidden = !(view.bubble && view.job.line && !view.broken)
           const name = region(view.w)
           if (place.current && place.current.textContent !== name) place.current.textContent = name
         } catch {
@@ -107,14 +110,24 @@ function Valley({
         data-room={view.w.room}
         data-turn={view.f.turn}
       />
+      <div ref={caption} className="valley-line" hidden>
+        {view.job.line}
+      </div>
       {error && (
         <div className="scene-error">Couldn’t load the valley art. Your farm is still running.</div>
       )}
     </>
   )
 }
-type Props = { data: Data; collapse: () => void; pause: () => void; journal: () => void; bonus: string }
-export function FarmView({ data, collapse, pause, journal, bonus }: Props) {
+type Props = {
+  data: Data
+  collapse: () => void
+  pause: () => void
+  journal: () => void
+  atlas: () => void
+  bonus: string
+}
+export function FarmView({ data, collapse, pause, journal, atlas, bonus }: Props) {
   const { farm } = data
   const view = useMemo(() => new View(farm), [farm])
   const w = farm.world
@@ -165,7 +178,7 @@ export function FarmView({ data, collapse, pause, journal, bonus }: Props) {
           <ChevronUp size={20} />
         </button>
       </div>
-      <button className="hud glass almanac" onClick={journal} title="View valley progress">
+      <button className="hud glass almanac" onClick={atlas} title="Open valley map">
         <Sky size={15} />
         {seasons[seasonsOf(w.day)]} {((w.day - 1) % 7) + 1}
         <span ref={place} />
@@ -199,20 +212,77 @@ function Item({ id }: { id: number }) {
   const [sheet, index] = sprite(id)
   return <span className="pack-icon" style={iconStyle(sheet, index)} />
 }
-export function Journal({ farm, buy }: { farm: Farm; buy: (id: string) => void }) {
-  const [tab, changeTab] = useState(0)
+export function Journal({
+  farm,
+  buy,
+  showMap,
+}: {
+  farm: Farm
+  buy: (id: string) => void
+  showMap: boolean
+}) {
+  const [tab, changeTab] = useState(showMap ? 4 : 0)
   const w = farm.world
   const chapter = chapters[w.chapter]
   const delivery = deliveryFor(w)
+  const letters = w.stats.letters || 0
+  const returnTrip = !!w.stats.returnDock || (w.stats.sailed === w.day && !w.stats.parcel)
+  const latest = cargo[(postIndex(w) + cargo.length - 1) % cargo.length]
+  const showReply = !chapter && returnTrip && letters > 0 && letters <= cargo.length
+  const activity = useMemo(() => new View(farm).job.label, [farm])
+  const tale = chapter?.story ?? (showReply ? latest.reply : delivery.story)
   return (
     <div className="journal">
       <div className="farm-tabs">
-        {['Overview', 'Backpack', 'Neighbors', 'Diary'].map((t, i) => (
+        {['Overview', 'Backpack', 'Neighbors', 'Diary', 'Map', 'Letters'].map((t, i) => (
           <button key={t} aria-pressed={tab === i} onClick={() => changeTab(i)}>
             {t}
           </button>
         ))}
       </div>
+      {tab === 4 && <Atlas farm={farm} />}
+      {tab === 5 && (
+        <>
+          <div className="atlas-title">
+            The night post
+            <span>
+              {Math.min(letters, cargo.length)} of {cargo.length} letters
+            </span>
+          </div>
+          {letters === 0 && (
+            <p className="explain">
+              After Lantern Night, Pip will carry mail between the two shores. The first letters from
+              each stop will stay here.
+            </p>
+          )}
+          {cargo
+            .slice(0, letters)
+            .reverse()
+            .map((d) => (
+              <article className="letter" key={d.name}>
+                <div>
+                  <strong>{d.name}</strong>
+                  <small>
+                    {correspondents[d.author].name} · {d.destination}
+                  </small>
+                  <p>{d.reply}</p>
+                </div>
+                <i style={iconStyle('horizons', 12 + d.author)} />
+              </article>
+            ))}
+          <h3>Gran’s route</h3>
+          {w.chapter === 0 && (
+            <p className="explain">Pip’s first clue is tucked away at the farm well.</p>
+          )}
+          {chapters.slice(0, w.chapter).map((ch) => (
+            <details key={ch.name} className="memory">
+              <summary>{ch.name}</summary>
+              <p>{ch.story}</p>
+              <p>{ch.ending}</p>
+            </details>
+          ))}
+        </>
+      )}
       {tab === 0 && (
         <>
           <div className="journal-stats">
@@ -242,27 +312,50 @@ export function Journal({ farm, buy }: { farm: Farm; buy: (id: string) => void }
                     ? 'Chapter ' + (w.chapter + 1) + ' of ' + chapters.length
                     : 'Ferry route · ' + (w.stats.shipments || 0) + ' shipments'}
                 </small>
-                <strong>{chapter?.name ?? delivery.name}</strong>
+                <strong>
+                  {chapter?.name ??
+                    (showReply ? 'From ' + correspondents[latest.author].name : delivery.name)}
+                </strong>
               </div>
             </div>
-            <p>{chapter?.story ?? delivery.story}</p>
-            {chapter
-              ? chapter.goals.map(([id, name, total]) => (
-                  <div key={id} className="story-line">
-                    <span>{name}</span>
-                    <strong>
-                      {Math.min(w.stats[id] || 0, total)} / {total}
-                    </strong>
-                  </div>
-                ))
-              : delivery.cost.map(([id, total]) => (
-                  <div className="story-line" key={id}>
-                    <span>{items[id]}</span>
-                    <strong>
-                      {Math.min(w.bag[id], total)} / {total}
-                    </strong>
+            <p>{tale}</p>
+            <div className="story-action">
+              <i className="online" />
+              {condition(farm).broken ? 'Gate needs repair' : farm.paused ? 'Farm paused' : activity}
+            </div>
+            {chapter ? (
+              chapter.goals.map(([id, name, total]) => (
+                <div key={id} className="story-line">
+                  <span>{name}</span>
+                  <strong>
+                    {Math.min(w.stats[id] || 0, total)} / {total}
+                  </strong>
+                </div>
+              ))
+            ) : showReply ? (
+              <div className="story-line">
+                <span>{latest.name}</span>
+                <strong>Delivered</strong>
+              </div>
+            ) : w.stats.parcel ? (
+              <>
+                {['Packed at Bramble Market', delivery.errand, delivery.action].map((v, i) => (
+                  <div key={i} className="story-line">
+                    <span>{v}</span>
+                    <strong>{i === 0 || (i === 1 && w.stats.errand) ? '✓' : '·'}</strong>
                   </div>
                 ))}
+              </>
+            ) : (
+              delivery.cost.map(([id, total]) => (
+                <div className="story-line" key={id}>
+                  <span>{items[id]}</span>
+                  <strong>
+                    {Math.min(w.bag[id], total)} / {total}
+                  </strong>
+                </div>
+              ))
+            )}
           </div>
           <p className="explain">
             Pip handles every quest, trade and upgrade. Starting a task adds 5 XP and 0.25× speed.
@@ -364,9 +457,28 @@ export function Journal({ farm, buy }: { farm: Farm; buy: (id: string) => void }
             </div>
           </div>
         ))}
+      {tab === 2 && letters > 0 && (
+        <>
+          <h3>Across the sound</h3>
+          {correspondents.map((p, i) =>
+            w.stats['mail' + i] ? (
+              <div key={p.name} className="neighbor-row">
+                <span className="neighbor-art" style={iconStyle('horizons', 12 + i)} />
+                <div>
+                  <strong>
+                    {p.name} · {p.job}
+                  </strong>
+                  <p>“{p.line}”</p>
+                  <small>Letters exchanged · {w.stats['mail' + i]}</small>
+                </div>
+              </div>
+            ) : null,
+          )}
+        </>
+      )}
       {tab === 3 && (
         <>
-          <h3>Milestones</h3>
+          <h3>Valley news</h3>
           {w.history.slice(0, 8).map((text, i) => (
             <div className="log" key={i}>
               {text}

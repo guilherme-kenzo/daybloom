@@ -85,3 +85,42 @@ test('no intervention is needed at night, in the mines, at the market or after t
   await click(p, 'Farm journal')
   await expect(p.locator('.story-card')).toContainText('Ferry route')
 })
+test('the live map follows a crossing and the letter album keeps the story after reload', async ({
+  page: p,
+}) => {
+  await p.evaluate(async () => {
+    const { Routine } = await import('/src/game/autoplay.ts' as string)
+    const data = JSON.parse(localStorage.getItem('daybloom.v1')!)
+    const r = new Routine(data.farm)
+    for (let i = 0; i < 1600; i++) {
+      const j = r.plan()
+      if (j.boat && r.w.stats.letters >= 7) {
+        data.farm.elapsed = j.walk / 2
+        data.farm.last = data.farm.progressAt = Date.now()
+        localStorage.setItem('daybloom.v1', JSON.stringify(data))
+        return
+      }
+      r.complete(j)
+    }
+    throw new Error('missing crossing')
+  })
+  await p.reload()
+  await expect(p.locator('.activity')).toContainText('Sailing')
+  await click(p, 'Pause farm')
+  await p.getByTitle('Open valley map').click()
+  await expect(p.getByRole('img', { name: 'Starling Valley map' })).toBeVisible()
+  await expect(p.locator('.map-caption')).toContainText('Lantern Sound')
+  await expect(p.locator('.map-pin')).toHaveCount(11)
+  await expect(p.locator('.chart polyline')).toHaveCount(2)
+  await click(p, 'Letters')
+  await expect(p.locator('.letter')).toHaveCount(7)
+  await expect(p.locator('.letter').first()).toContainText('Both shores')
+  await expect(p.locator('details.memory')).toHaveCount(8)
+  await p.getByText('Three short flashes', { exact: true }).click()
+  await expect(p.locator('details[open]')).toContainText('garden')
+  await click(p, 'Neighbors')
+  await expect(p.locator('.neighbor-row')).toHaveCount(8)
+  await click(p, 'Close')
+  await click(p, 'Resume farm')
+  await expect(p.locator('.activity')).toContainText('Sailing')
+})
