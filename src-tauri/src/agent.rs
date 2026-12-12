@@ -59,13 +59,9 @@ fn run(root: PathBuf, context: String, profile: Profile) -> Result<String, Strin
         "response.json",
     ]);
     pip::configure(&mut cmd, profile)?;
-    if let Ok(model) = env::var("DAYBLOOM_CODEX_MODEL") {
-        cmd.arg("--model").arg(model);
-    } else if profile.enabled {
-        // Keep this local to Pip. The CLI default stalled when discovering
-        // local servers and Calendar together during integration testing.
-        cmd.args(["--model", "gpt-6.1-sol"]);
-    }
+    // Keep the tested subscription model local to Pip in both modes.
+    cmd.arg("--model")
+        .arg(env::var("DAYBLOOM_CODEX_MODEL").unwrap_or_else(|_| "gpt-6.1-sol".into()));
     let mut child = cmd
         .arg("-")
         .stdin(Stdio::piped())
