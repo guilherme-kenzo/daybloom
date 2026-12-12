@@ -185,6 +185,7 @@ select{cursor:pointer}
 .toast svg:first-child{color:#9fdec2}
 .toast button:not(.icon){margin-left:8px;color:#d6c6ff;font-weight:650}
 .save-error{bottom:75px}
+.recovery{height:100%;justify-content:center;user-select:text;-webkit-user-select:text}
 .search-input{position:relative}.search-input>svg{position:absolute;left:12px;top:13px;color:var(--muted)}
 .search-input input:not([type=checkbox],[type=range]){padding-left:39px}
 .results{max-height:48vh;overflow:auto;margin-top:10px}

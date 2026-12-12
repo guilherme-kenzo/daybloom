@@ -119,3 +119,28 @@ test('exported workspace restores tasks and lighting',async({page:p})=>{
   await expect(p.locator('.task')).toHaveCount(6)
   await expect(p.locator('.land')).toHaveAttribute('src','/art/valley.png')
 })
+
+test('a corrupt save stays intact until an explicit restore',async({page:p})=>{
+  await p.evaluate(()=>localStorage.setItem('daybloom.v1','broken'))
+  await p.reload()
+  await expect(p.getByText('Unable to load your workspace')).toBeVisible()
+  expect(await p.evaluate(()=>localStorage.getItem('daybloom.v1'))).toBe('broken')
+})
+
+test('a neglected field recovers on real progress and a shop item persists',async({page:p})=>{
+  await p.evaluate(()=>{
+    const d=JSON.parse(localStorage.getItem('daybloom.v1')!)
+    d.farm.last=d.farm.progressAt=Date.now()-86400001
+    localStorage.setItem('daybloom.v1',JSON.stringify(d))
+  })
+  await p.reload()
+  await expect(p.locator('.gate')).toBeVisible()
+  await click(p,'Complete Pick up groceries')
+  await expect(p.locator('.gate')).toHaveCount(0)
+  await expect(p.locator('.weed')).toHaveCount(0)
+  await click(p,'Farm journal')
+  await p.locator('.shop-row').first().getByRole('button').click()
+  await click(p,'Close')
+  await p.reload()
+  await expect(p.locator('.cat')).toBeVisible()
+})

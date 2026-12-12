@@ -10,8 +10,8 @@ import '@fontsource-variable/nunito/index.css'
 import './style.css'
 import './farm.css'
 import {apply,colors,day,forDay,fresh,labelDate,priorities,type Data,type Project,type Task,type Status,type Change} from './model'
-import {advance,note,upgrades} from './farm'
-import {load,persist} from './storage'
+import {advance,note,pace,upgrades} from './farm'
+import {importData,load,persist} from './storage'
 import {FarmView,Journal,Pixel} from './FarmView'
 import {Goal,TaskList} from './Tasks'
 import {Radio} from './Radio'
@@ -95,7 +95,15 @@ function App({initial}:{initial:Data}){
     patch({farm:next})
   }
   useEffect(()=>{
-    const tick=()=>set(prev=>({...prev,farm:advance(prev.farm,Date.now())}))
+    // Walking is rendered by the farm itself. Wake the planner only on a new
+    // activity, a clock change or a change in farm condition.
+    const tick=()=>set(prev=>{
+      const old=prev.farm
+      const next=advance(old,Date.now())
+      if(next.turn===old.turn&&next.last-old.last<30000&&pace(old)===pace(next)
+        &&new Date(old.last).getHours()===new Date(next.last).getHours())return prev
+      return {...prev,farm:next}
+    })
     const timer=setInterval(tick,1000)
     window.addEventListener('focus',tick)
     return ()=>{clearInterval(timer);window.removeEventListener('focus',tick)}
@@ -200,5 +208,24 @@ function App({initial}:{initial:Data}){
     {failure&&<div className="error save-error">{failure}</div>}
   </div>
 }
+function Recovery({error}:{error:string}){
+  const [info,setInfo]=useState(error)
+  const [candidate,choose]=useState<Data|null>(null)
+  const [restored,setRestored]=useState<Data|null>(null)
+  if(restored)return <App initial={restored}/>
+  async function browse(){
+    try{choose(await importData())}catch{setInfo('Could not open the backup. Choose a valid Daybloom JSON file.')}
+  }
+  return <div className="empty recovery">
+    <Pixel name="sprout" size={45}/>
+    <h2>Unable to load your workspace</h2>
+    <p>{info}</p><p>Your saved data has been left untouched.</p>
+    {candidate?<><p>Replace it with the backup containing {candidate.tasks.length} tasks?</p>
+      <div className="row"><button className="subtle" onClick={()=>choose(null)}>Cancel</button>
+      <button className="primary" onClick={()=>setRestored(candidate)}>Restore backup</button></div></>:
+      <div className="row"><button className="subtle" onClick={browse}>Open backup</button>
+        <button className="primary" onClick={()=>location.reload()}>Try again</button></div>}
+  </div>
+}
 const root=createRoot(document.getElementById('root')!)
-load().then(initial=>root.render(<App initial={initial}/>)).catch(e=>root.render(<div className="empty"><h2>Unable to load your workspace</h2><p>{String(e)}</p><p>Your saved data has been left untouched.</p><button className="primary" onClick={()=>location.reload()}>Try again</button></div>))
+load().then(initial=>root.render(<App initial={initial}/>)).catch(e=>root.render(<Recovery error={String(e)}/>))

@@ -36,7 +36,7 @@ export function StatusButton({task:t,submit}:{task:Task,submit:(t:Task)=>void}){
 function QuickMenu({task,context,anchor,close}:{task:Task,context:Props,anchor:DOMRect,close:()=>void}){
   const menu=useRef<HTMLDivElement>(null)
   useEffect(()=>{
-    const outside=(e:Event)=>{if(!menu.current?.contains(e.target as Node))close()}
+    const outside=(e:Event)=>{if(!menu.current?.contains(e.target as Node)&&!(e.target as Element)?.closest?.('.more[aria-expanded=true]'))close()}
     const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close()}
     document.addEventListener('pointerdown',outside)
     document.addEventListener('scroll',outside,true)

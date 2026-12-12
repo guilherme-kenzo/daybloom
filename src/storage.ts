@@ -1,5 +1,6 @@
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {z} from 'zod'
+import {STEP,activities} from './farm'
 import {starter,statuses,type Data} from './model'
 export const desktop=isTauri()
 const key='daybloom.v1'
@@ -14,8 +15,8 @@ const schema=z.object({
     status:z.enum(statuses),priority:whole.max(3),started:z.boolean().optional(),completed:z.boolean().optional(),
     sample:z.boolean().optional(),finishedAt:z.iso.date().optional()})),
   goals:z.record(z.iso.date(),z.string()),
-  farm:z.object({started:whole,last:whole,progressAt:whole,paused:z.boolean(),elapsed:z.number().min(0).lt(14000),
-    turn:whole.max(7),boost:z.number().min(0).max(3),coins:whole,xp:whole,crops:whole,friendship:whole,
+  farm:z.object({started:whole,last:whole,progressAt:whole,paused:z.boolean(),elapsed:z.number().min(0).lt(STEP),
+    turn:whole.max(activities.length-1),boost:z.number().min(0).max(3),coins:whole,xp:whole,crops:whole,friendship:whole,
     upgrades:z.array(z.string()),log:z.array(z.object({at:whole,text:z.string()}))})
 })
 export function decode(raw:string):Data{
