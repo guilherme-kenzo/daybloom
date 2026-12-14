@@ -144,7 +144,7 @@ npm ci
 npm run desktop
 ```
 
-Run `npm run package` to build `src-tauri/target/release/bundle/macos/Daybloom.app`. A local build is intended for your Mac. Distribution to others would require signing and notarization.
+For a local Mac app, run `npm run package -- --config '{"bundle":{"createUpdaterArtifacts":false}}'`. This creates `src-tauri/target/release/bundle/macos/Daybloom.app` without requiring a private updater key. For releases, follow [Publishing Daybloom](docs/publishing.md).
 
 For browser development use `npm run dev`. It stores a separate workspace in browser local storage. The Codex bridge requires the desktop host.
 

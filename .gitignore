@@ -16,3 +16,13 @@ android/local.properties
 *.keystore
 *.jks
 *.daybloom
+
+# Local signing material and connection details
+*.p12
+*.pfx
+*.key
+password
+.env
+.env.local
+sync-connection.json
+workspace.json
