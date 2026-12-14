@@ -47,20 +47,22 @@ function Valley({
   view,
   scene,
   motion,
+  idle,
   place,
   step,
 }: {
   view: View
   scene: Data['scene']
   motion: boolean
+  idle: boolean
   step: { current: HTMLSpanElement | null }
   place: { current: HTMLSpanElement | null }
 }) {
   const caption = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [error, setError] = useState(false)
-  const settings = useRef({ view, scene, motion })
-  settings.current = { view, scene, motion }
+  const settings = useRef({ view, scene, motion, idle })
+  settings.current = { view, scene, motion, idle }
   useEffect(() => {
     let frame = 0,
       dead = false,
@@ -73,14 +75,14 @@ function Valley({
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     const render = (ts: number) => {
       if (dead) return
-      const { view, scene, motion } = settings.current
+      const { view, scene, motion, idle } = settings.current
       const run = motion && !reduced.matches && !view.f.paused
       if (
         prevView !== view ||
         prevScene !== scene ||
         prevMotion !== run ||
         prev === -1 ||
-        (run && ts - prev >= 1000 / 30)
+        (run && ts - prev >= 1000 / (idle ? 8 : 30))
       ) {
         painter.game = view
         const now = view.sample(Date.now(), scene, run)
@@ -191,6 +193,7 @@ export function FarmView({
   return (
     <section className="farm" aria-label="Farm" data-presence={idle ? 'idle' : 'active'}>
       <Valley
+        idle={idle}
         step={step}
         place={place}
         view={view}

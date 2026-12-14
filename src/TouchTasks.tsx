@@ -11,7 +11,7 @@ export function SwipeRow({
   save: (task: Task) => void
   children: ReactNode
 }) {
-  const gesture = useRef<{ x: number; y: number; id: number; offset: number } | null>(null)
+  const gesture = useRef<{ x: number; y: number; id: number } | null>(null)
   const ignoreClick = useRef(false)
   const done = task.status === 'done'
   const tomorrow = day(new Date(), 1)
@@ -24,8 +24,12 @@ export function SwipeRow({
     row.style.removeProperty('--offset-x')
     delete row.dataset.direction
     delete row.dataset.armed
-    if (e.type !== 'pointerup' || Math.abs(start.offset) < 82) return
-    if (start.offset > 0) save({ ...task, status: done ? 'todo' : 'done' })
+    // Touch browsers can coalesce the last move into the lift event.
+    const x = e.clientX - start.x
+    if (e.type !== 'pointerup' || Math.abs(x) < 82 || Math.abs(x) < Math.abs(e.clientY - start.y) * 1.5)
+      return
+    ignoreClick.current = true
+    if (x > 0) save({ ...task, status: done ? 'todo' : 'done' })
     else if (mayDefer) save({ ...task, date: tomorrow })
   }
   return (
@@ -39,7 +43,7 @@ export function SwipeRow({
           (e.target as Element).closest('.touch-grip,.picker,.more,.status')
         )
           return
-        gesture.current = { x: e.clientX, y: e.clientY, id: e.pointerId, offset: 0 }
+        gesture.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
       }}
       onPointerMove={(e) => {
         const start = gesture.current
@@ -56,7 +60,6 @@ export function SwipeRow({
           e.currentTarget.setPointerCapture(e.pointerId)
         }
         const x = Math.min(112, Math.max(mayDefer ? -112 : 0, dx))
-        start.offset = x
         e.currentTarget.dataset.direction = x >= 0 ? 'right' : 'left'
         e.currentTarget.dataset.armed = String(Math.abs(x) >= 82)
         e.currentTarget.style.setProperty('--offset-x', x + 'px')

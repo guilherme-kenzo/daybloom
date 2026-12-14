@@ -35,6 +35,11 @@
   },
   "bundle": {
     "createUpdaterArtifacts": true,
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
+    },
     "active": true,
     "category": "Productivity",
     "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]

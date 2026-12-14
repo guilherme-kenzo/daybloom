@@ -1371,3 +1371,9 @@ html.mobile .chat-footer .phone-pip small {
 html.mobile .chat-footer .phone-pip button {
   flex: none;
 }
+html.mobile .actions-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  touch-action: none;
+}

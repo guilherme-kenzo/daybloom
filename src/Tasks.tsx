@@ -167,78 +167,96 @@ function QuickMenu({
       ? { top: rect.bottom + 4 }
       : { bottom: window.innerHeight - rect.top + 4 }
   return createPortal(
-    <div
-      ref={menu}
-      role="group"
-      aria-label={'Actions for ' + task.title}
-      onKeyDown={(e) => {
-        const buttons = Array.from(menu.current!.querySelectorAll('button'))
-        const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
-        if (e.key === 'Escape' || e.key === 'Tab') {
-          close()
-          anchor.focus({ preventScroll: true })
-          if (e.key === 'Tab') return
-        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          const step = e.key === 'ArrowDown' ? 1 : -1
-          buttons[(current + step + buttons.length) % buttons.length].focus()
-        } else return
-        e.preventDefault()
-        e.stopPropagation()
-      }}
-      className="popover quick"
-      style={{ ...position, left: Math.max(10, rect.right - 195) }}
-      onClick={(e) => {
-        e.stopPropagation()
-        anchor.focus({ preventScroll: true })
-        close()
-      }}
-    >
+    <>
       {touchLayout() && (
-        <div className="quick-heading">
-          <strong>{task.title}</strong>
-          <small>Hold and drag the {context.data.board ? 'grip' : '•••'} to move</small>
-        </div>
+        <div
+          className="actions-shade"
+          aria-hidden="true"
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            e.preventDefault()
+          }}
+          onClick={(e) => {
+            e.stopPropagation()
+            close()
+          }}
+        />
       )}
-      <button onClick={() => context.edit(task)}>
-        <Pencil />
-        Edit task
-      </button>
-      <button onClick={() => save({ status: starting ? 'doing' : 'todo' })}>
-        {starting ? <Play /> : <RotateCcw />}
-        {starting ? 'Start task' : 'Move to To do'}
-      </button>
-      {task.status !== 'done' && (
-        <>
-          {task.date !== context.today && (
-            <button onClick={() => save({ date: context.today })}>
-              <CalendarDays />
-              Move to today
-            </button>
-          )}
-          <button onClick={() => save({ date: day(new Date(), 1) })}>
-            <CalendarPlus />
-            Move to tomorrow
-          </button>
-        </>
-      )}
-      <button
-        onClick={() =>
-          context.edit({
-            ...fresh(context.today, task.project),
-            title: task.title,
-            notes: task.notes,
-            priority: task.priority,
-          })
-        }
+      <div
+        ref={menu}
+        role="group"
+        aria-label={'Actions for ' + task.title}
+        onKeyDown={(e) => {
+          const buttons = Array.from(menu.current!.querySelectorAll('button'))
+          const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+          if (e.key === 'Escape' || e.key === 'Tab') {
+            close()
+            anchor.focus({ preventScroll: true })
+            if (e.key === 'Tab') return
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            const step = e.key === 'ArrowDown' ? 1 : -1
+            buttons[(current + step + buttons.length) % buttons.length].focus()
+          } else return
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+        className="popover quick"
+        style={{ ...position, left: Math.max(10, rect.right - 195) }}
+        onClick={(e) => {
+          e.stopPropagation()
+          anchor.focus({ preventScroll: true })
+          close()
+        }}
       >
-        <Copy />
-        Duplicate
-      </button>
-      <button className="danger" onClick={() => context.del(task)}>
-        <Trash2 />
-        Delete
-      </button>
-    </div>,
+        {touchLayout() && (
+          <div className="quick-heading">
+            <strong>{task.title}</strong>
+            <small>Hold and drag the {context.data.board ? 'grip' : '•••'} to move</small>
+          </div>
+        )}
+        <button onClick={() => context.edit(task)}>
+          <Pencil />
+          Edit task
+        </button>
+        <button onClick={() => save({ status: starting ? 'doing' : 'todo' })}>
+          {starting ? <Play /> : <RotateCcw />}
+          {starting ? 'Start task' : 'Move to To do'}
+        </button>
+        {task.status !== 'done' && (
+          <>
+            {task.date !== context.today && (
+              <button onClick={() => save({ date: context.today })}>
+                <CalendarDays />
+                Move to today
+              </button>
+            )}
+            {task.date !== day(new Date(), 1) && (
+              <button onClick={() => save({ date: day(new Date(), 1) })}>
+                <CalendarPlus />
+                Move to tomorrow
+              </button>
+            )}
+          </>
+        )}
+        <button
+          onClick={() =>
+            context.edit({
+              ...fresh(context.today, task.project),
+              title: task.title,
+              notes: task.notes,
+              priority: task.priority,
+            })
+          }
+        >
+          <Copy />
+          Duplicate
+        </button>
+        <button className="danger" onClick={() => context.del(task)}>
+          <Trash2 />
+          Delete
+        </button>
+      </div>
+    </>,
     document.body,
   )
 }

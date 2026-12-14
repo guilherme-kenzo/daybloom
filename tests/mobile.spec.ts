@@ -171,6 +171,11 @@ test('swiping a title completes or defers without opening the editor, and undo w
   const task = p.locator('.task-title', { hasText: 'Pick up groceries' })
   await expect(task).toBeVisible()
   async function swipe(direction: number) {
+    await expect(
+      p.locator('[data-status="todo"] .task-title', { hasText: 'Pick up groceries' }),
+    ).toBeVisible()
+    await task.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await expect(task).toBeInViewport({ ratio: 1 })
     const rect = (await task.boundingBox())!
     const fire = (type: 'touchStart' | 'touchMove' | 'touchEnd', delta: number) =>
       session.send('Input.dispatchTouchEvent', {
