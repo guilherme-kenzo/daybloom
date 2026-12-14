@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+android {
+    namespace 'com.daybloom.mobile'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.daybloom.mobile'
+        minSdk 28
+        targetSdk 36
+        versionCode 800
+        versionName '0.8.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir '../dist'
+    buildFeatures { buildConfig true }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+    implementation 'androidx.media3:media3-session:1.8.0'
+}
+
+tasks.register('bundleWeb', Exec) {
+    workingDir '..'
+    commandLine 'npm', 'run', 'build'
+    inputs.files(fileTree('../src'), fileTree('../public'), '../index.html', '../package-lock.json', '../vite.config.ts')
+    outputs.dir('../dist')
+}
+preBuild.dependsOn bundleWeb

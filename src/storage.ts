@@ -1,10 +1,10 @@
 import { newWorld, worldSchema } from './game/state'
 import { Routine } from './game/autoplay'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { android, invoke, isTauri } from './bridge'
 import { z } from 'zod'
 import { defaultStation, presets, streamUrl } from './stations'
 import { starter, statuses, type Data } from './model'
-export const desktop = isTauri()
+export const desktop = android || isTauri()
 const key = 'daybloom.v1'
 const whole = z.number().int().nonnegative()
 export const isoDay = z.iso.date().or(z.literal(''))

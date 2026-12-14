@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './bridge'
 import type { Data } from './model'
 import { desktop, persist } from './storage'
 import { synchronize, type Checkpoint } from './sync'

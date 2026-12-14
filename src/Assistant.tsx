@@ -1,6 +1,6 @@
 import { Bubble, ChatLibrary } from './ChatViews'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './bridge'
 import {
   ArrowUp,
   Check,

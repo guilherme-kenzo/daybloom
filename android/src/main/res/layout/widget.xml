@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/today" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/card" android:gravity="center_vertical" android:orientation="vertical" android:paddingHorizontal="18dp" android:paddingVertical="6dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical">
+        <ImageView android:layout_width="32dp" android:layout_height="32dp" android:src="@mipmap/ic_launcher" android:contentDescription="Daybloom"/>
+        <TextView android:id="@+id/count" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="#FFF3DD" android:textStyle="bold" android:paddingStart="7dp" android:text="Today"/>
+        <TextView android:id="@+id/pip" android:layout_width="64dp" android:layout_height="match_parent" android:textColor="#BEAFF6" android:gravity="center" android:text="@string/pip"/>
+        <TextView android:id="@+id/add" android:layout_width="44dp" android:layout_height="match_parent" android:textColor="#A7EFCA" android:gravity="center" android:textSize="26sp" android:text="+" android:contentDescription="@string/add"/>
+    </LinearLayout>
+    <TextView android:id="@+id/goal" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="#B8ACED"/>
+    <TextView android:id="@+id/tasks" android:layout_width="match_parent" android:layout_height="wrap_content" android:lineSpacingExtra="4dp" android:textColor="#EBE9F7" android:paddingTop="4dp"/>
+</LinearLayout>

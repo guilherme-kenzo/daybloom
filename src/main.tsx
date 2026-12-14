@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './bridge'
 import {
   BookOpen,
   CalendarDays,

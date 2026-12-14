@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './bridge'
 import { BookOpen, CalendarDays, Mail, MessageCircle, Plug, Terminal } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { desktop } from './storage'

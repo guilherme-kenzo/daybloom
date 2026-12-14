@@ -10,3 +10,9 @@ playwright-report/
 sync-server/target/
 sync-server/data/
 /releases/
+android/.gradle/
+android/build/
+android/local.properties
+*.keystore
+*.jks
+*.daybloom

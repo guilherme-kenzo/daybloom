@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './bridge'
 import { Cloud, CloudCheck, CloudOff, FolderOpen, RefreshCw } from 'lucide-react'
 import type { SyncStatus } from './useSync'
 

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './bridge'
 import { desktop } from './storage'
 import { draft, newChat, parseChat, type Chat, type Summary } from './chats'
 

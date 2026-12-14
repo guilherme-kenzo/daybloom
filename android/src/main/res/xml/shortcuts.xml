@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:shortcutShortLabel="@string/add" android:icon="@mipmap/ic_launcher">
+        <intent android:action="add" android:targetPackage="com.daybloom.mobile" android:targetClass="com.daybloom.mobile.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="pip" android:shortcutShortLabel="@string/pip" android:icon="@mipmap/ic_launcher">
+        <intent android:action="pip" android:targetPackage="com.daybloom.mobile" android:targetClass="com.daybloom.mobile.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="journal" android:shortcutShortLabel="@string/farm" android:icon="@mipmap/ic_launcher">
+        <intent android:action="journal" android:targetPackage="com.daybloom.mobile" android:targetClass="com.daybloom.mobile.MainActivity"/>
+    </shortcut>
+</shortcuts>

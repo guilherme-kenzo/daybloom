@@ -1,0 +1,242 @@
+package com.daybloom.mobile;
+
+import android.app.*;
+import android.content.*;
+import android.net.Uri;
+import android.os.*;
+import android.view.*;
+import android.webkit.*;
+import android.widget.TextView;
+import androidx.webkit.*;
+import androidx.media3.common.*;
+import androidx.media3.session.*;
+import org.json.*;
+import java.io.*;
+import java.util.*;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+public final class MainActivity extends Activity {
+    private static final String ORIGIN="https://appassets.androidplatform.net";
+    private Daybloom app;
+    private WebView web;
+    private JavaScriptReplyProxy channel;
+    private String shortcut;
+    private MediaController controller;
+    private int documentId, permissionId;
+    private String export;
+    private boolean ready;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        app=(Daybloom)getApplication();
+        shortcut=getIntent().getAction();
+        if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            TextView error=new TextView(this);
+            error.setText("Update Android System WebView to use Daybloom.");
+            error.setGravity(Gravity.CENTER);
+            setContentView(error);
+            return;
+        }
+        web=new WebView(this);
+        web.setBackgroundColor(0xff19171f);
+        if(Build.VERSION.SDK_INT>=30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            web.setOnApplyWindowInsetsListener((v,insets)->{
+                android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()|WindowInsets.Type.displayCutout());
+                ViewGroup.MarginLayoutParams p=(ViewGroup.MarginLayoutParams)v.getLayoutParams();
+                if(p.leftMargin!=bars.left || p.rightMargin!=bars.right || p.topMargin!=bars.top || p.bottomMargin!=bars.bottom) {
+                    p.setMargins(bars.left,bars.top,bars.right,bars.bottom);
+                    v.setLayoutParams(p);
+                }
+                return WindowInsets.CONSUMED;
+            });
+        }
+        setContentView(web);
+        if(Build.VERSION.SDK_INT>=33)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::goBack);
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        WebSettings s=web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setBlockNetworkLoads(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.setWebChromeClient(new WebChromeClient());
+        WebViewAssetLoader assets=new WebViewAssetLoader.Builder()
+                .addPathHandler("/",new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        web.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){ return true; }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r) {
+                WebResourceResponse res=assets.shouldInterceptRequest(r.getUrl());
+                return res==null?new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),null):res;
+            }
+            @Override public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail detail) {
+                recreate();
+                return true;
+            }
+        });
+        WebViewCompat.addWebMessageListener(web,"DaybloomNative", Collections.singleton(ORIGIN),
+            (view,message,origin,mainFrame,reply)->{
+                if(!mainFrame || !ORIGIN.equals(origin.toString())) return;
+                channel=reply;
+                try {
+                    JSONObject req=new JSONObject(message.getData());
+                    dispatch(req.getInt("id"),req.getString("method"),req.getJSONObject("args"));
+                } catch(Exception ignored) {}
+            });
+        web.loadUrl(ORIGIN+"/index.html");
+    }
+
+    private void send(String key,Object id,Object value,String error) {
+        runOnUiThread(()->{
+            if(channel==null || isDestroyed()) return;
+            try { channel.postMessage(new JSONObject().put(key,id).put("value",value==null?JSONObject.NULL:value).put("error",error).toString()); }
+            catch(Exception ignored) {}
+        });
+    }
+    private void reply(int id,Object value){ send("id",id,value,null); }
+    private void fail(int id,Exception e){
+        send("id",id,null,e instanceof IOException && e.getMessage()!=null?e.getMessage():"Daybloom could not complete this action.");
+    }
+
+    @Override public void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        shortcut=intent.getAction();
+        if(ready) deliver();
+    }
+    private void deliver(){
+        if(shortcut!=null && !Intent.ACTION_MAIN.equals(shortcut)) send("event","shortcut",shortcut,null);
+        shortcut=null;
+    }
+    @Override public void onBackPressed(){ goBack(); }
+    private void goBack(){
+        if(ready) send("event","back",null,null);
+        else moveTaskToBack(true);
+    }
+    @Override public void onDestroy(){
+        channel=null;
+        if(controller!=null) controller.release();
+        if(web!=null){ ((ViewGroup)web.getParent()).removeView(web); web.destroy(); }
+        super.onDestroy();
+    }
+
+    private void radioState() {
+        if(controller==null) return;
+        String state=controller.getPlayerError()!=null?"failed":!controller.getPlayWhenReady()?"idle":
+            controller.getPlaybackState()==Player.STATE_BUFFERING?"loading":controller.isPlaying()?"playing":"idle";
+        MediaItem item=controller.getCurrentMediaItem();
+        try { send("event","radio",new JSONObject().put("status",state).put("url",item==null?"":item.mediaId),null); }
+        catch(JSONException ignored){}
+    }
+
+    private void radio(int id,String method,JSONObject args) throws Exception {
+        if(controller==null) {
+            var init=new MediaController.Builder(this,new SessionToken(this,new ComponentName(this,RadioService.class))).buildAsync();
+            init.addListener(()->{
+                try {
+                    MediaController target=init.get();
+                    if(isDestroyed()){target.release(); return;}
+                    if(controller==null) {
+                        controller=target;
+                        controller.addListener(new Player.Listener(){
+                            @Override public void onEvents(Player p,Player.Events events){radioState();}
+                        });
+                    } else target.release();
+                    radio(id,method,args);
+                } catch(Exception e){fail(id,e);}
+            },getMainExecutor());
+            return;
+        }
+        RadioService.command(controller,method,args);
+        if(method.equals("radio_state")) radioState();
+        reply(id,null);
+    }
+
+    private void dispatch(int id,String method,JSONObject args) {
+        try {
+            switch(method){
+                case "ready": ready=true; deliver(); reply(id,null); break;
+                case "background": moveTaskToBack(true); reply(id,null); break;
+                case "reminders": reply(id,Today.enabled(this)); break;
+                case "reminders_set":
+                    boolean on=args.getBoolean("on");
+                    if(on && Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0){
+                        permissionId=id;
+                        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);
+                    } else reminders(id,on);
+                    break;
+                case "import_workspace": case "pair": case "export_workspace":
+                    document(id,method,args.optString("data",null)); break;
+                case "sync_backups": recovery(id); break;
+                default:
+                    if(method.startsWith("radio_")) { radio(id,method,args); return; }
+                    boolean remote=method.startsWith("sync_") || method.endsWith("_agent") || method.endsWith("pip_profile");
+                    (remote?app.network:app.disk).execute(()->{
+                        try { reply(id,remote?app.connection.call(method,args):app.local(method,args)); }
+                        catch(Exception e){fail(id,e);}
+                    });
+            }
+        } catch(Exception e){fail(id,e);}
+    }
+
+    private void reminders(int id,boolean on){
+        getSharedPreferences("reminders",0).edit().putBoolean("on",on).putLong("checked",System.currentTimeMillis()).apply();
+        sendBroadcast(new Intent(this,Today.class));
+        reply(id,Today.enabled(this));
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] result){
+        if(code==42) reminders(permissionId,result.length>0 && result[0]==0);
+    }
+
+    private void recovery(int id) throws Exception {
+        File dir=app.file("recovery");
+        String[] names=dir.list((d,n)->n.endsWith(".json"));
+        if(names==null || names.length==0) throw new IOException("No recovery copies yet.");
+        Arrays.sort(names,Collections.reverseOrder());
+        new AlertDialog.Builder(this).setTitle("Export a recovery copy")
+            .setItems(names,(d,i)->app.disk.execute(()->{
+                try {
+                    String copy=new JSONObject(Daybloom.read(new File(dir,names[i]))).toString();
+                    runOnUiThread(()->document(id,"export_workspace",copy));
+                } catch(Exception e){fail(id,e);}
+            })).setOnCancelListener(d->reply(id,null)).show();
+    }
+    private void document(int id,String method,String output) {
+        if(documentId!=0){fail(id,new IOException("File picker already open."));return;}
+        documentId=id;
+        export=output;
+        boolean pair=method.equals("pair");
+        Intent intent=new Intent(output!=null?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType(output!=null?"application/json":"*/*");
+        if(output!=null) intent.putExtra(Intent.EXTRA_TITLE,"daybloom-backup.json");
+        try { startActivityForResult(intent,pair?31:32); }
+        catch(Exception e){documentId=0;fail(id,e);}
+    }
+
+    @Override public void onActivityResult(int code,int result,Intent intent){
+        int id=documentId;
+        String output=export;
+        documentId=0; export=null;
+        if(result!=RESULT_OK || intent==null || intent.getData()==null){reply(id,null);return;}
+        Uri uri=intent.getData();
+        if(!"content".equals(uri.getScheme())) {fail(id,new IOException("Select a document."));return;}
+        app.network.execute(()->{
+            try{
+                if(output!=null){
+                    try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){out.write(output.getBytes(UTF_8));}
+                    reply(id,true);
+                } else {
+                    String raw;
+                    try(InputStream in=getContentResolver().openInputStream(uri)){raw=Connection.readStream(in,code==31?16384:32*1024*1024);}
+                    if(code==31){
+                        JSONObject pairing=new JSONObject(raw);
+                        pairing.getString("certificate");
+                        pairing.getString("server");
+                        reply(id,app.connection.call("sync_connect",pairing));
+                    } else reply(id,raw);
+                }
+            } catch(Exception e){fail(id,e);}
+        });
+    }
+}
