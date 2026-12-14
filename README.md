@@ -1,6 +1,8 @@
 # Daybloom
 
-Daybloom is a local-first desktop planner with a farming RPG running above your tasks. Pip takes care of Starling Farm, visits friends and restores the valley’s night ferry. Finishing a task brings a little help to the garden.
+Daybloom is a local-first desktop and Android planner with a farming RPG running above your tasks. Pip takes care of Starling Farm, visits friends and restores the valley’s night ferry. Finishing a task brings a little help to the garden.
+
+See the [Android guide](android/README.md) for APK builds, touch controls, direct HTTPS sync, reminders, radio and optional Pip pairing.
 
 ## Your planner
 
@@ -94,7 +96,7 @@ The app sends prompts over standard input and reads a structured response from i
 
 ## Sync across computers
 
-Daybloom 0.7 adds optional self-hosted sync. Run the [lightweight Rust server](sync-server/README.md) on a trusted box and enter its URL and token in **Settings → Sync across computers → Set up** on each desktop. Start with your main workspace. The server uses embedded SQLite and supports a private SSH tunnel or an HTTPS reverse proxy.
+Daybloom 0.7 adds optional self-hosted sync. Run the [lightweight Rust server](sync-server/README.md) on a trusted box and enter its URL and token in **Settings → Sync across computers → Set up** on each desktop. Start with your main workspace. The server uses embedded SQLite and accepts HTTPS via a reverse proxy or Tailscale Funnel.
 
 Tasks, projects, board order, daily goals and farm progress sync automatically. Lighting, layout and radio remain local. Daybloom merges independent offline edits and keeps recovery copies for overlapping changes. Use **Settings → Manage** to sync immediately, open the recovery folder or disconnect. See the [deployment and recovery guide](sync-server/README.md) for conflict rules, limits and snapshot exports.
 

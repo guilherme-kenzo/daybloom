@@ -1,6 +1,27 @@
 # Daybloom on a small Debian VPS
 
-The service listens on the VPS at `127.0.0.1:4747`. Only the provider's SSH forwarding rule needs to be reachable. There is no DNS, public HTTP listener or TLS certificate to maintain. Each computer runs its own tunnel and uses `http://127.0.0.1:4747` in Daybloom. The server operator can read the database. Keep your own off-machine backups and check the provider's remaining prepaid balance regularly.
+The Rust service listens only on the VPS at `127.0.0.1:4747`. Clients connect to the VPS over HTTPS. The Mac can be asleep and the phone can use any network. SSH is used for maintenance and deployment. The server operator can read the database. Keep your own off-machine backups and check the provider's remaining prepaid balance regularly.
+
+## HTTPS on a shared IPv4 address
+
+Install [Tailscale from the official Debian repository](https://pkgs.tailscale.com/stable/#debian-trixie) on the server. Use a dedicated hostname and restrict access to other devices using your tailnet policy. Do not advertise routes or an exit node. Sign in to your own network, then use [Funnel](https://tailscale.com/docs/features/tailscale-funnel) to expose only the local Daybloom HTTP listener.
+
+```sh
+tailscale up --hostname=daybloom-sync --accept-dns=false --accept-routes=false --ssh=false
+tailscale funnel --bg --https=443 http://127.0.0.1:4747
+tailscale funnel status
+```
+
+Funnel gives the machine a public HTTPS address, so anyone can reach the API. All workspace reads and writes require the bearer token. Check the server node's authorization expiry, DNS and automatic certificate renewal. Do not expose the Pip agent, database or service port directly. To take HTTPS offline use `tailscale funnel --https=443 off` on the server. A reverse proxy on your own hostname is also supported.
+
+When migrating an existing Mac, take a SQLite snapshot and back up the Mac workspace. Verify the origin against your own Funnel output before using the migration utility. It sends the existing token only to the specified HTTPS origin, refuses redirects, checks for 204 on health, 401 on unauthorized reads and writes, 412 on incorrect history, and a matching nonempty workspace.
+
+```sh
+python3 sync-server/ops/migrate-https.py https://YOUR-VERIFIED-HOST.ts.net
+python3 sync-server/ops/migrate-https.py https://YOUR-VERIFIED-HOST.ts.net --apply
+```
+
+The second invocation preserves the previous configuration as `before-https.json` and creates a private `sync.daybloom` import file beside the Mac's `sync-connection.json`. Store these outside the repository. Confirm the Mac has synchronized over HTTPS before unloading any legacy tunnel. Reopen Settings after relaunching to refresh a cached address. Use the [Android setup guide](../../android/README.md) on the phone.
 
 ## Deploy a tested build
 
@@ -24,7 +45,9 @@ The last three successful pre-upgrade snapshots are kept under `/var/backups/day
 
 This Mac's dedicated OpenSSH configuration is in `~/.ssh/daybloom/config`. Use `ssh -F ~/.ssh/daybloom/config daybloom-admin` for maintenance. Keep the private `admin` key on the admin Mac. The server's Ed25519 host key is pinned in `~/.ssh/daybloom/known_hosts`. If a connection reports that the key changed, verify the new machine and its fingerprint in a trusted provider console before updating the pin.
 
-The tunnel account accepts only signed SSH public-key authentication. It cannot start a shell, run commands, use SFTP, create reverse forwards, or reach other ports. To pair another computer, create a fresh device key on that computer in a private directory. Never overwrite an existing key.
+### Legacy loopback transport
+
+For older installations only. Normal HTTPS clients use a URL and token. The tunnel account accepts only signed SSH public-key authentication. It cannot start a shell, run commands, use SFTP, create reverse forwards, or reach other ports. To pair another computer, create a fresh device key on that computer in a private directory. Never overwrite an existing key.
 
 ```sh
 install -d -m 700 ~/.ssh/daybloom
