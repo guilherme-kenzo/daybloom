@@ -46,13 +46,16 @@ import { desktop, importData, load } from './storage'
 import { useUpdates } from './Updates'
 import { useSync } from './useSync'
 import { FarmView, Journal, Pixel } from './FarmView'
+import { useReturnJournal, ReturnNotice } from './ReturnJournal'
+import { Ahead } from './TouchTasks'
 import { Goal, TaskList } from './Tasks'
 import { Radio } from './Radio'
 import { GoalEditor, Modal, ProjectEditor, SearchTasks, Settings, TaskEditor } from './Dialogs'
 import { Assistant } from './Assistant'
 import { Routine } from './game/autoplay'
 
-type Panel = 'settings' | 'search' | 'assistant' | 'journal' | 'map' | 'goal' | Task | Project | null
+type Panel =
+  'settings' | 'search' | 'assistant' | 'journal' | 'map' | 'returns' | 'goal' | Task | Project | null
 const nav = [
   { id: 'today', name: 'Today', icon: Sun },
   { id: 'upcoming', name: 'Upcoming', icon: CalendarDays },
@@ -64,6 +67,7 @@ const hints: Record<string, string> = {
   assistant: 'Ask Pip',
   journal: 'Farm journal',
   map: 'Farm journal',
+  returns: 'Farm journal',
   goal: 'Daily goal',
 }
 function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
@@ -72,11 +76,16 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
   const [panel, open] = useState<Panel>(null)
   const mobile = useTouchLayout()
   const updates = useUpdates()
+  const [shares, queueShares] = useState<string[]>([])
   const [drawer, showDrawer] = useState(false)
   const [selected, choose] = useState('')
   const [immersive, expand] = useState(false)
   const [sidebar, toggle] = useState(true)
-  const [hidden, hide] = useState(false)
+  const [hidden, hide] = useState(() => mobile && localStorage.getItem('daybloom.hide-farm') === 'yes')
+  function hideFarm(value: boolean) {
+    hide(value)
+    if (mobile) localStorage.setItem('daybloom.hide-farm', value ? 'yes' : 'no')
+  }
   const [filter, setFilter] = useState(false)
   const [priority, pickPriority] = useState(-1)
   const [filterProject, pickProject] = useState('*')
@@ -98,6 +107,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
   const scroller = useRef<HTMLElement>(null)
   const today = day(new Date(data.farm.last))
   const { tasks, projects, board, farm } = data
+  const visits = useReturnJournal(farm)
   const project = projects.find((p) => p.id === view)
   const todayTasks = forDay(tasks, today, today)
   const agenda = mobile && view === 'upcoming' ? selected : ''
@@ -154,6 +164,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
     setView(id)
     resetFilters()
     scroller.current?.scrollTo(0, 0)
+    scroller.current?.parentElement?.scrollTo(0, 0)
   }
   function commitTasks(next: Data, message: string) {
     // Both drag-and-drop and agent changes use the same cue. A
@@ -310,13 +321,31 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
       if (action === 'add') open(fresh(today))
       if (action.startsWith('task:')) open(tasks.find((t) => t.id === action.slice(5)) || 'search')
     }
+    const share = (e: Event) => {
+      const raw = (e as CustomEvent<string>).detail
+      if (typeof raw === 'string' && raw.trim())
+        queueShares((list) => [...list, raw.trim().slice(0, 20000)])
+    }
+    window.addEventListener('daybloom:share', share)
     window.addEventListener('daybloom:back', back)
     window.addEventListener('daybloom:shortcut', launch)
     return () => {
+      window.removeEventListener('daybloom:share', share)
       window.removeEventListener('daybloom:back', back)
       window.removeEventListener('daybloom:shortcut', launch)
     }
   })
+  useEffect(() => {
+    if (!shares.length || panel || document.querySelector('dialog[open]')) return
+    const text = shares[0]
+    const first = text.split(/\r?\n/)[0]
+    const title = first.slice(0, 300)
+    const notes = first.length > 300 ? text : text.slice(first.length).trim()
+    showDrawer(false)
+    expand(false)
+    open({ ...fresh(today), title, notes })
+    queueShares(shares.slice(1))
+  }, [panel, shares, today])
   useEffect(() => {
     if (android) void invoke('ready')
   }, [])
@@ -456,9 +485,10 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
             data={data}
             collapse={() => {
               expand(false)
-              hide(true)
+              hideFarm(true)
             }}
             full={mobile ? immersive : undefined}
+            idle={visits.idle}
             covered={mobile && (drawer || !!panel)}
             expand={() => expand(!immersive)}
             radio={() => showDrawer(true)}
@@ -474,7 +504,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
             className="show-farm"
             aria-label="Show farm"
             title="Show farm"
-            onClick={() => hide(false)}
+            onClick={() => hideFarm(false)}
           >
             <Pixel name="sprout" size={22} /> Show farm <ChevronDown size={15} />
           </button>
@@ -573,6 +603,15 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
               </span>
             </div>
           )}
+          {visits.unread && (
+            <ReturnNotice
+              open={() => {
+                visits.dismiss()
+                open('returns')
+              }}
+              dismiss={visits.dismiss}
+            />
+          )}
           {mobile && view === 'upcoming' && (
             <Calendar today={today} data={data} selected={agenda} choose={choose} />
           )}
@@ -586,6 +625,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
             />
           )}
           <TaskList
+            key={view + agenda}
             tasks={shown}
             filtered={filtered}
             resetFilters={resetFilters}
@@ -599,6 +639,20 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
             move={move}
             del={(t) => change([{ type: 'delete', id: t.id }])}
           />
+          {mobile &&
+            view === 'today' &&
+            !board &&
+            !filtered &&
+            todayTasks.filter((t) => t.status !== 'done').length <= 3 && (
+              <Ahead
+                data={data}
+                today={today}
+                choose={(date) => {
+                  go('upcoming')
+                  choose(date)
+                }}
+              />
+            )}
         </section>
       </main>
       {panel && (
@@ -606,10 +660,18 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
           key={typeof panel === 'string' ? panel : panel.id}
           title={panelTitle}
           close={close}
-          kind={panel === 'map' ? 'journal' : typeof panel === 'string' ? panel : ''}
+          kind={
+            panel === 'map' || panel === 'returns' ? 'journal' : typeof panel === 'string' ? panel : ''
+          }
         >
-          {(panel === 'journal' || panel === 'map') && (
-            <Journal farm={farm} buy={buy} showMap={panel === 'map'} />
+          {(panel === 'journal' || panel === 'map' || panel === 'returns') && (
+            <Journal
+              visits={visits}
+              diary={panel === 'returns'}
+              farm={farm}
+              buy={buy}
+              showMap={panel === 'map'}
+            />
           )}
           {panel === 'settings' && (
             <Settings

@@ -1,3 +1,4 @@
+import { ReturnPages, type useReturnJournal } from './ReturnJournal'
 import { useRef, useEffect, useState, useMemo } from 'react'
 import {
   Maximize,
@@ -149,6 +150,7 @@ type Props = {
   expand: () => void
   radio: () => void
   full?: boolean
+  idle: boolean
   covered: boolean
   collapse: () => void
   pause: () => void
@@ -158,6 +160,7 @@ type Props = {
 }
 export function FarmView({
   data,
+  idle,
   covered,
   full,
   expand,
@@ -186,7 +189,7 @@ export function FarmView({
           ? Moon
           : Sun
   return (
-    <section className="farm" aria-label="Farm">
+    <section className="farm" aria-label="Farm" data-presence={idle ? 'idle' : 'active'}>
       <Valley
         step={step}
         place={place}
@@ -253,14 +256,19 @@ export function FarmView({
         <span ref={place} />
       </button>
       <button className="hud glass activity" onClick={journal} title="Open farm journal">
-        <span className="online" style={{ background: farm.paused ? '#ccc' : undefined }} />
+        <span
+          className="online"
+          style={{ background: farm.paused ? '#ccc' : idle ? '#eaba76' : undefined }}
+        />
         <span className="act-lines">
           <small>
-            {w.completedDay === w.day
-              ? 'Lantern Night'
-              : betweenTrips(w)
-                ? 'A day in the valley'
-                : tale.name}
+            {idle
+              ? 'Idle · ' + tale.name
+              : w.completedDay === w.day
+                ? 'Lantern Night'
+                : betweenTrips(w)
+                  ? 'A day in the valley'
+                  : tale.name}
           </small>
           <span ref={step}>{activity}</span>
         </span>
@@ -286,15 +294,19 @@ function Item({ id }: { id: number }) {
   return <span className="pack-icon" style={iconStyle(sheet, index)} />
 }
 export function Journal({
+  visits,
+  diary,
   farm,
   buy,
   showMap,
 }: {
   farm: Farm
   buy: (id: string) => void
+  visits: ReturnType<typeof useReturnJournal>
+  diary: boolean
   showMap: boolean
 }) {
-  const [tab, changeTab] = useState(showMap ? 4 : 0)
+  const [tab, changeTab] = useState(showMap ? 4 : diary ? 3 : 0)
   const w = farm.world
   const chapter = chapters[w.chapter]
   const delivery = deliveryFor(w)
@@ -311,7 +323,14 @@ export function Journal({
     <div className="journal">
       <div className="farm-tabs">
         {['Overview', 'Backpack', 'Neighbors', 'Diary', 'Map', 'Letters'].map((t, i) => (
-          <button key={t} aria-pressed={tab === i} onClick={() => changeTab(i)}>
+          <button
+            key={t}
+            aria-pressed={tab === i}
+            onClick={() => {
+              if (i === 3) visits.dismiss()
+              changeTab(i)
+            }}
+          >
             {t}
           </button>
         ))}
@@ -615,6 +634,7 @@ export function Journal({
       )}
       {tab === 3 && (
         <>
+          <ReturnPages pages={visits.pages} idle={visits.idle} />
           {w.stats.sketches > 0 && (
             <>
               <div className="atlas-title">

@@ -984,3 +984,390 @@ html.mobile {
     flex: 1 0 269px;
   }
 }
+
+/* Keep the planner controls within reach even on a long day. */
+@media (max-width: 639px), (orientation: portrait) {
+  html.mobile .app:not(.immersive) main {
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    scroll-padding-top: 78px;
+  }
+  html.mobile .workspace {
+    overflow: visible;
+    flex: 1 0 auto;
+    padding-top: 0;
+  }
+  html.mobile .page-head {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--bg);
+    padding: 14px 0 13px;
+    margin: 0;
+    box-shadow: 0 0 0 2px var(--bg);
+  }
+}
+html.mobile {
+  & .dock {
+    background: #201e29;
+    padding: 4px 4px 6px;
+  }
+  & .dock button {
+    min-width: 0;
+    min-height: 44px;
+    border-radius: 16px;
+  }
+  & .dock button[aria-current] {
+    color: #dbc7ff;
+    background: linear-gradient(180deg, #c7acff19, #c7acff08);
+  }
+  & .dock button[aria-current] svg {
+    stroke-width: 2.35;
+  }
+  & .dock button:nth-child(3) {
+    box-shadow: 0 2px 12px #bd9dff28;
+  }
+  & .controls .switch button {
+    width: 39px;
+    height: 36px;
+  }
+  & .controls .icon {
+    height: 42px;
+  }
+  & .goal:not(dialog) {
+    padding: 13px 14px;
+    background: linear-gradient(114deg, #382e50, #292538 95%);
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  & .goal .pixel {
+    width: 24px !important;
+  }
+  & .goal .daily-progress {
+    display: none;
+  }
+  & .goal-ring {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: 48px;
+    height: 48px;
+    font-size: 12px;
+    font-weight: 650;
+    color: #e2ceff;
+  }
+  & .goal-ring em {
+    font-weight: 400;
+    font-style: normal;
+    opacity: 0.65;
+    margin: 0 2px;
+  }
+  & .goal-ring svg:first-child {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+  }
+  & .goal-ring circle {
+    stroke: #ffffff1a;
+    stroke-width: 3;
+    fill: none;
+  }
+  & .goal-ring circle + circle {
+    stroke: #c9acff;
+    stroke-linecap: round;
+    transition: stroke-dasharray 0.4s ease;
+  }
+  & .list .group-header {
+    gap: 8px;
+    height: 42px;
+  }
+  & .list .group-header > button.icon:first-child {
+    width: 30px;
+  }
+  & .group-header .icon {
+    width: 40px;
+    height: 40px;
+    color: #b9b3cd;
+  }
+  & .list .group + .group {
+    margin-top: 11px;
+  }
+  & .list .count {
+    border-radius: 8px;
+    padding: 0 6px;
+  }
+  & .list .group[data-status='doing'] .count {
+    color: #ffcf84;
+    background: #f2b25419;
+  }
+  & .list .group[data-status='done'] .count {
+    color: #a0dbbd;
+    background: #90d3ab1c;
+  }
+  & .list .task {
+    grid-template-columns: 27px minmax(0, 1fr) 38px;
+    grid-template-rows: auto auto;
+    gap: 0 7px;
+    padding: 5px 0 6px 6px;
+    background: var(--bg);
+    min-height: 67px;
+    transition: transform 0.18s ease;
+    transform: translateX(var(--offset-x, 0));
+  }
+  & .list .task .details {
+    grid-column: 2/4;
+    padding-right: 2px;
+    gap: 0 7px;
+  }
+  & .list .task .when {
+    font-size: 12px;
+    color: #b1abbf;
+  }
+  & .list .when.late {
+    color: #f8b99e;
+  }
+  & .list .task .inline-priority {
+    min-width: 40px;
+  }
+  & .list .touch-grip {
+    justify-self: end;
+    width: 40px;
+    height: 34px;
+    color: #aca6bc;
+  }
+  & .touch-grip:active {
+    background: var(--dim);
+  }
+  & .quick-heading {
+    padding: 8px 12px 12px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+  & .quick-heading strong {
+    display: block;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  & .quick-heading small {
+    display: block;
+    color: var(--muted);
+    margin-top: 5px;
+  }
+  & .swipe-row {
+    position: relative;
+    touch-action: pan-y;
+  }
+  & .swipe-row[data-direction] {
+    overflow: hidden;
+    border-radius: 14px;
+  }
+  & .swipe-row[data-direction] .task {
+    transition: none;
+  }
+  & .swipe-hint {
+    position: absolute;
+    inset: 0;
+    display: none;
+    justify-content: center;
+    gap: 4px;
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 0 18px;
+    background: #2b4e45;
+    color: #b4f0c9;
+    font-size: 12px;
+    font-weight: 620;
+  }
+  & .swipe-hint.later {
+    align-items: flex-end;
+    padding: 0 12px;
+    color: #ddd0ff;
+    background: #44375c;
+  }
+  & .swipe-hint svg {
+    width: 21px;
+    margin-left: 5px;
+  }
+  & .swipe-hint.later svg {
+    margin-right: 18px;
+  }
+  & [data-direction='right'] .swipe-hint:not(.later),
+  & [data-direction='left'] .later {
+    display: flex;
+  }
+  & [data-armed='false'] .swipe-hint {
+    opacity: 0.55;
+  }
+  & .column-tabs {
+    display: flex;
+    gap: 5px;
+    margin: 4px 0 12px;
+  }
+  & .column-tabs button {
+    flex: 1;
+    min-height: 40px;
+    border-radius: 11px;
+    gap: 5px;
+    background: #ffffff07;
+    font-size: 12px;
+    font-weight: 550;
+    color: #b6b0c7;
+  }
+  & .column-tabs button[aria-pressed='true'] {
+    color: #e5d8ff;
+    background: #bda1ff26;
+    box-shadow: inset 0 0 0 1px #bda1ff36;
+  }
+  & .column-tabs b {
+    font-size: 11px;
+    opacity: 0.75;
+  }
+  & .board {
+    scrollbar-width: none;
+  }
+  & .ahead {
+    margin: 22px 2px 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  & .ahead h3 {
+    margin: 6px 0 10px;
+    color: #ccc3da;
+  }
+  & .ahead button {
+    width: 100%;
+    gap: 12px;
+    min-height: 60px;
+    padding: 6px 0;
+    text-align: left;
+    justify-content: start;
+    color: #c5bdda;
+  }
+  & .ahead-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #2c273a;
+    color: #ddc9ff;
+    font-size: 15px;
+    font-weight: 630;
+    border-radius: 12px;
+    width: 42px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+  & .ahead-day span {
+    font-size: 10px;
+    font-weight: 540;
+    text-transform: uppercase;
+  }
+  & .ahead button > span {
+    min-width: 0;
+    flex: 1;
+  }
+  & .ahead strong {
+    font-size: 13px;
+    font-weight: 590;
+    color: #e8e3f3;
+  }
+  & .ahead small {
+    display: block;
+    margin-top: 4px;
+    font-size: 13px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  & .ahead b {
+    font-size: 12px;
+  }
+  & .task-editor {
+    gap: 12px;
+  }
+  & .task-editor .actions {
+    bottom: -18px;
+    z-index: 4;
+    box-shadow: 0 -1px var(--border);
+    margin-top: 2px;
+  }
+  & .task-editor .actions .primary {
+    flex: 1;
+    min-height: 46px;
+    border-radius: 13px;
+  }
+  & .task-editor .short-dates {
+    order: -1;
+    gap: 6px;
+  }
+  & .task-editor .task-copy {
+    order: -2;
+  }
+  & .task-editor .short-dates button {
+    border-radius: 10px;
+    min-height: 40px;
+    flex: auto;
+  }
+  & .task-editor .title-input {
+    font-size: 17px;
+  }
+  & .task-editor .fields {
+    gap: 12px;
+  }
+  & .task-editor .task-copy textarea {
+    height: 56px;
+  }
+  & dialog .dialog-inner > header .icon {
+    height: 42px;
+    width: 42px;
+  }
+}
+@media (max-width: 360px) {
+  html.mobile .column-tabs button {
+    font-size: 11px;
+  }
+  html.mobile .controls {
+    gap: 3px;
+  }
+  html.mobile .controls .switch button {
+    width: 33px;
+  }
+  html.mobile .goal:not(dialog) {
+    padding: 12px;
+    gap: 9px;
+  }
+  html.mobile .title-block > span {
+    font-size: 11px;
+  }
+}
+html.mobile .pip-controls[hidden] {
+  display: none;
+}
+html.mobile .chat-footer .phone-pip {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: #312c40;
+}
+html.mobile .chat-footer .phone-pip .setting-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+html.mobile .chat-footer .phone-pip small {
+  display: block;
+  color: #c5bbd7;
+  font-size: 11px;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+html.mobile .chat-footer .phone-pip button {
+  flex: none;
+}

@@ -588,3 +588,68 @@ button.status::after {
   background: var(--accent-soft);
   border-color: #bd9fff3b;
 }
+.prompt .voice-mic {
+  height: 40px;
+  width: 40px;
+  flex: none;
+  border-radius: 12px;
+  color: #cab6f5;
+  margin-left: auto;
+}
+.voice-mic[aria-expanded='true'],
+.voice-mic:hover {
+  background: var(--accent-soft);
+}
+.dictation {
+  padding: 8px 11px;
+  background: #312a41;
+  border-radius: 14px;
+  margin-bottom: 9px;
+}
+.dictation > div {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.dictation button {
+  min-height: 40px;
+  font-size: 12px;
+  padding-inline: 8px;
+}
+.dictation button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: #d8c4ff;
+}
+.dictation .voice-start,
+.dictation [role='status'] + button {
+  margin-left: auto;
+  color: #d4c0fa;
+}
+.dictation small {
+  display: block;
+  font-size: 12px;
+  color: #c9bfd7;
+  line-height: 1.45;
+  padding: 3px 0;
+}
+.dictation [role='alert'] {
+  color: #ffc3a7;
+}
+html.mobile .prompt .row {
+  gap: 4px;
+}
+html.mobile .prompt .voice-mic {
+  width: 41px;
+  height: 42px;
+}
+html.mobile .pip-controls {
+  min-width: 0;
+}
+@media (max-width: 370px) {
+  html.mobile .prompt .tool-mode[aria-label] {
+    font-size: 0;
+    gap: 0;
+    width: 37px;
+  }
+}

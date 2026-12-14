@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Daybloom listens only when you tap the microphone to dictate a draft for Pip.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Transcribe your words into an editable draft. macOS may use Apple’s speech servers if on-device recognition is unavailable.</string>
+</dict></plist>

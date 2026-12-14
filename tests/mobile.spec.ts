@@ -134,3 +134,124 @@ test('native bridge keeps pairing and sync separate, supports shortcuts and chat
   await expect(p.locator('dialog')).toHaveCount(0)
   expect(calls).not.toContain('sync_request')
 })
+
+test('coming up, board tabs, retained farm preference and shared drafts', async ({ page: p }) => {
+  await p.goto('/')
+  await tap(p, 'Hide farm')
+  await p.reload()
+  await expect(p.getByRole('button', { name: 'Show farm' })).toBeVisible()
+  await tap(p, 'Complete Pick up groceries')
+  await p.locator('.ahead button').first().tap()
+  await expect(p.locator('.task-title')).toHaveText('Plan next week’s sprint')
+  await tap(p, 'Today')
+  await tap(p, 'Board')
+  await p.locator('.column-tabs button').last().tap()
+  await expect(p.locator('.column-tabs button').last()).toHaveAttribute('aria-pressed', 'true')
+  await tap(p, 'New task')
+  await p.getByLabel('Task title').fill('Do not overwrite')
+  await p.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent('daybloom:share', { detail: 'Check this note\nhttps://example.org' }),
+    ),
+  )
+  await expect(p.getByLabel('Task title')).toHaveValue('Do not overwrite')
+  await tap(p, 'Cancel')
+  await expect(p.getByLabel('Task title')).toHaveValue('Check this note')
+  await expect(p.getByLabel('Notes')).toHaveValue('https://example.org')
+  await tap(p, 'Cancel')
+  await expect(p.locator('.task-title', { hasText: 'Check this note' })).toHaveCount(0)
+})
+test('swiping a title completes or defers without opening the editor, and undo works', async ({
+  page: p,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Uses the Android touch protocol')
+  await p.goto('/')
+  const session = await p.context().newCDPSession(p)
+  const task = p.locator('.task-title', { hasText: 'Pick up groceries' })
+  await expect(task).toBeVisible()
+  async function swipe(direction: number) {
+    const rect = (await task.boundingBox())!
+    const fire = (type: 'touchStart' | 'touchMove' | 'touchEnd', delta: number) =>
+      session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints:
+          type === 'touchEnd'
+            ? []
+            : [{ x: rect.x + rect.width / 2 + direction * delta, y: rect.y + 12 }],
+      })
+    await fire('touchStart', 0)
+    for (let i = 1; i <= 8; i++) await fire('touchMove', 14 * i)
+    await fire('touchEnd', 0)
+  }
+  await swipe(1)
+  await expect(p.locator('.toast')).toContainText('Task complete')
+  await expect(p.locator('dialog')).toHaveCount(0)
+  await tap(p, 'Undo')
+  await swipe(-1)
+  await expect(task).toHaveCount(0)
+  await tap(p, 'Undo')
+  await expect(task).toHaveCount(1)
+})
+test('the foreground can go idle and the diary preserves the return note', async ({ page: p }) => {
+  await p.clock.install()
+  await p.goto('/')
+  await expect(p.locator('.farm')).toHaveAttribute('data-presence', 'active')
+  await p.clock.fastForward(6 * 60000)
+  await expect(p.locator('.farm')).toHaveAttribute('data-presence', 'idle')
+  await p.keyboard.press('Shift')
+  await expect(p.locator('.farm')).toHaveAttribute('data-presence', 'active')
+  await tap(p, 'While you were away')
+  await expect(p.locator('.recaps li').first()).toBeVisible()
+  const lines = await p.locator('.recaps li').allTextContents()
+  await p.reload()
+  await tap(p, 'More')
+  await tap(p, 'Farm journal')
+  await tap(p, 'Diary')
+  await expect(p.locator('.recaps li')).toHaveText(lines)
+})
+test('dictation appends to a draft, updates wait for consent and Android handles installation', async ({
+  page: p,
+}) => {
+  const calls: string[] = []
+  let installed = false
+  await p.exposeFunction('mobileTest', (method: string) => {
+    calls.push(method)
+    if (method === 'pip_profile') return { profile: { enabled: false, shell: false }, available: [] }
+    if (method === 'pip_chat_index') return []
+    if (method === 'dictate') return 'plantar flores amanhã'
+    if (method === 'update_check' && !installed) return { version: '1.0.0', notes: 'New seeds.' }
+    if (method === 'update_install') {
+      installed = true
+      return 'installer'
+    }
+    return null
+  })
+  await p.addInitScript(() => {
+    const w = window as any
+    w.DaybloomNative = {
+      postMessage: async (raw: string) => {
+        const { method, id } = JSON.parse(raw)
+        const value = await w.mobileTest(method)
+        w.DaybloomNative.onmessage({ data: JSON.stringify({ id, value }) })
+      },
+    }
+  })
+  await p.goto('/')
+  await tap(p, 'Ask Pip')
+  await p.locator('.prompt textarea').fill('Quero')
+  await tap(p, 'Dictate a message')
+  await tap(p, 'Start')
+  await expect(p.locator('.prompt textarea')).toHaveValue('Quero plantar flores amanhã')
+  expect(calls).not.toContain('ask_agent')
+  await back(p)
+  await tap(p, 'More')
+  await tap(p, 'Settings')
+  await tap(p, 'Check for updates')
+  await expect(p.locator('.updates')).toContainText('New seeds.')
+  expect(calls).not.toContain('update_install')
+  await tap(p, 'Download and install')
+  await expect(p.locator('.updates')).toContainText('Confirm in the Android installer')
+  await tap(p, 'Check for updates')
+  await expect(p.locator('.updates')).toContainText('up to date')
+})

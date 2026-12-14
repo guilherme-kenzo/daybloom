@@ -1,0 +1,62 @@
+.return-notice,
+.recaps {
+  background: linear-gradient(120deg, #363048, #292636);
+  border: 1px solid #d6baf52b;
+  border-radius: 14px;
+  margin: 0 0 14px;
+}
+.return-notice {
+  display: flex;
+  color: #dfceff;
+  padding: 2px 5px;
+}
+.return-notice button {
+  padding: 0 12px;
+  min-height: 42px;
+}
+.return-notice button:first-child {
+  flex: 1;
+  justify-content: start;
+  font-weight: 570;
+}
+.return-notice button:last-child {
+  color: #c7bdd7;
+}
+.recaps {
+  padding: 14px 16px;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.recaps h3 {
+  margin: 0 0 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #e5d2ff;
+}
+.recaps small {
+  font-size: 11px;
+  color: #aedbbd;
+}
+.recaps summary {
+  cursor: pointer;
+  color: #d6cae7;
+  padding: 8px 0;
+  font-size: 12px;
+}
+.recaps details + details {
+  border-top: 1px solid var(--border);
+}
+.recaps ul {
+  padding-left: 19px;
+  margin: 4px 0 12px;
+}
+.recaps li + li {
+  margin-top: 6px;
+}
+.recaps li::marker {
+  color: #c1a2ff;
+}
+.recaps p {
+  color: #bcb5cd;
+}

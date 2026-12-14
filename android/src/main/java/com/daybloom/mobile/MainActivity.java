@@ -3,6 +3,7 @@ package com.daybloom.mobile;
 import android.app.*;
 import android.content.*;
 import android.net.Uri;
+import android.speech.RecognizerIntent;
 import android.os.*;
 import android.view.*;
 import android.webkit.*;
@@ -20,7 +21,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private Daybloom app;
     private WebView web;
     private JavaScriptReplyProxy channel;
-    private String shortcut;
+    private String shortcut, shared;
+    private int speechId;
     private MediaController controller;
     private int documentId, permissionId;
     private String export;
@@ -29,7 +31,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         app=(Daybloom)getApplication();
-        shortcut=getIntent().getAction();
+        readIntent(getIntent());
         if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             TextView error=new TextView(this);
             error.setText("Update Android System WebView to use Daybloom.");
@@ -103,10 +105,20 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     @Override public void onNewIntent(Intent intent){
         super.onNewIntent(intent);
-        shortcut=intent.getAction();
+        readIntent(intent);
         if(ready) deliver();
     }
+    private void readIntent(Intent intent) {
+        shortcut=intent.getAction();
+        if(Intent.ACTION_SEND.equals(shortcut)){
+            shortcut=null;
+            if(!"text/plain".equals(intent.getType()))return;
+            String text=intent.getStringExtra(Intent.EXTRA_TEXT);
+            if(text!=null && !text.trim().isEmpty())shared=text.substring(0,Math.min(20000,text.length()));
+        }
+    }
     private void deliver(){
+        if(shared!=null) {send("event","share",shared,null); shared=null;}
         if(shortcut!=null && !Intent.ACTION_MAIN.equals(shortcut)) send("event","shortcut",shortcut,null);
         shortcut=null;
     }
@@ -159,6 +171,25 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             switch(method){
                 case "ready": ready=true; deliver(); reply(id,null); break;
                 case "background": moveTaskToBack(true); reply(id,null); break;
+                case "dictate":
+                    if(speechId!=0)throw new IOException("Dictation is already open.");
+                    speechId=id;
+                    try {
+                        Intent voice=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE,args.getString("locale"))
+                            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
+                            .putExtra(RecognizerIntent.EXTRA_PROMPT,"Dictate a draft for Pip");
+                        startActivityForResult(voice,34);
+                    } catch(Exception e){
+                        speechId=0;
+                        throw new IOException("No speech service available. Install a speech provider or use your keyboard’s microphone.");
+                    }
+                    break;
+                case "dictate_stop":
+                    if(speechId!=0){finishActivity(34);reply(speechId,"");speechId=0;}
+                    reply(id,null);
+                    break;
                 case "update_check":
                     app.network.execute(()->{
                         try { reply(id,Updates.check()); } catch(Exception e){ fail(id,e); }
@@ -240,6 +271,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     @Override public void onActivityResult(int code,int result,Intent intent){
         super.onActivityResult(code,result,intent);
+        if(code==34) {
+            ArrayList<String> values=result==RESULT_OK && intent!=null
+                ? intent.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
+            if(speechId!=0)reply(speechId,values==null || values.isEmpty()?"":values.get(0));
+            speechId=0;
+            return;
+        }
         if(code!=31 && code!=32 && code!=33)return;
         int id=documentId;
         String output=export;

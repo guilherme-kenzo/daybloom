@@ -1,6 +1,7 @@
+import { useDictation } from './Dictation'
 import { Bubble, ChatLibrary } from './ChatViews'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { invoke, touchLayout } from './bridge'
+import { android, invoke, touchLayout } from './bridge'
 import {
   ArrowUp,
   Check,
@@ -49,7 +50,10 @@ export function Assistant({
   const pending = useRef(false)
   const commit = useRef(apply)
   const working = !!sending
-  const locked = working || history.busy
+  const voice = useDictation((text) =>
+    history.edit([chat.draft.trimEnd(), text].filter(Boolean).join(' ')),
+  )
+  const locked = working || history.busy || voice.listening
   const canSend = !!access.profile && !access.busy && !access.error && !!chat.draft.trim() && !locked
   const changes = chat.pending?.changes
   const stale = !!changes && !reviewCurrent(chat, data)
@@ -290,6 +294,7 @@ export function Assistant({
                   </button>
                 </div>
               )}
+              {desktop && voice.controls}
               <div className="prompt">
                 <textarea
                   disabled={locked}
@@ -307,7 +312,7 @@ export function Assistant({
                   placeholder="Ask Pip anything about your tasks…"
                 />
                 <div className="row">
-                  <div className="pip-controls">
+                  <div className="pip-controls" hidden={android && !access.profile}>
                     <button
                       className={'tool-mode ' + (access.profile?.enabled ? 'active' : '')}
                       onClick={() => access.toggle('enabled')}
@@ -331,6 +336,7 @@ export function Assistant({
                     </button>
                     {access.profile?.shell && <small>Shell on</small>}
                   </div>
+                  {desktop && !working && !history.busy && voice.button}
                   {working ? (
                     <button
                       className="primary"

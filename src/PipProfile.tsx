@@ -77,6 +77,8 @@ type Access = ReturnType<typeof usePipProfile>
 
 export function ProfileError({ access }: { access: Access }) {
   if (!access.error) return null
+  if (android && !access.profile && access.error.startsWith('Pair your Mac'))
+    return <PhonePip onPair={access.retry} />
   return (
     <div role="alert" className="profile-error error">
       {access.error}
@@ -183,7 +185,7 @@ export function PipSettings() {
   )
 }
 
-export function PhonePip() {
+export function PhonePip({ onPair }: { onPair?: () => void }) {
   const [paired, set] = useState(false)
   const [error, report] = useState('')
   const [busy, wait] = useState(false)
@@ -199,7 +201,10 @@ export function PhonePip() {
       if (paired) {
         await invoke('pip_disconnect')
         set(false)
-      } else set(!!(await invoke('pair_pip')))
+      } else if (await invoke('pair_pip')) {
+        set(true)
+        onPair?.()
+      }
     } catch (e) {
       report(String(e))
     } finally {
@@ -211,7 +216,7 @@ export function PhonePip() {
       <div className="setting-row">
         <Plug size={20} />
         <span>
-          Pip
+          {onPair ? 'Connect Pip' : 'Pip'}
           <small>
             {paired
               ? 'Paired over Tailscale. Your Mac runs Codex.'
@@ -227,7 +232,7 @@ export function PhonePip() {
           {error}
         </p>
       )}
-      {paired && <PipSettings />}
+      {paired && !onPair && <PipSettings />}
     </section>
   )
 }

@@ -6,6 +6,7 @@ mod pip;
 mod storage;
 mod sync;
 mod updates;
+mod voice;
 use tauri::Manager;
 
 fn main() {
@@ -25,6 +26,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
+            voice::dictate,
+            voice::dictate_stop,
             updates::update_check,
             updates::update_install,
             updates::update_restart,

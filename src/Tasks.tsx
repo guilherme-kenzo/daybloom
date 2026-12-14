@@ -1,3 +1,4 @@
+import { SwipeRow, BoardTabs } from './TouchTasks'
 import { touchLayout } from './bridge'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
@@ -59,6 +60,23 @@ export function Goal({
         </div>
         <div className="goal-text">{data.goals[date] || 'Set a goal for the day'}</div>
       </div>
+      {touchLayout() && (
+        <div className="goal-ring" aria-label={done + ' of ' + tasks.length + ' tasks completed'}>
+          <svg viewBox="0 0 44 44">
+            <circle cx="22" cy="22" r="19" />
+            <circle cx="22" cy="22" r="19" pathLength={100} strokeDasharray={percent + ' 100'} />
+          </svg>
+          {percent === 100 ? (
+            <Check size={21} />
+          ) : (
+            <span>
+              {done}
+              <em>/</em>
+              {tasks.length}
+            </span>
+          )}
+        </div>
+      )}
       <div className="daily-progress">
         <div>
           <span>
@@ -175,6 +193,12 @@ function QuickMenu({
         close()
       }}
     >
+      {touchLayout() && (
+        <div className="quick-heading">
+          <strong>{task.title}</strong>
+          <small>Hold and drag the {context.data.board ? 'grip' : '•••'} to move</small>
+        </div>
+      )}
       <button onClick={() => context.edit(task)}>
         <Pencil />
         Edit task
@@ -236,9 +260,10 @@ function Item({
   const showDate = t.date && (late || view !== 'today')
   const date = showDate ? (t.date === today ? 'Today' : labelDate(t.date)) : ''
   const wasDrag = useRef(false)
+  const phoneRow = touchLayout() && !data.board
   const open = () => edit(t)
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
-  return (
+  const item = (
     <div
       className={'task ' + t.status}
       data-task={t.id}
@@ -261,7 +286,9 @@ function Item({
       {touchLayout() && (
         <button
           className="touch-grip"
-          aria-label={'Move ' + t.title}
+          aria-label={(phoneRow ? 'Options for ' : 'Move ') + t.title}
+          aria-expanded={!!anchor}
+          title={phoneRow ? 'Tap for actions or drag to reorder' : 'Drag to reorder'}
           onClick={(e) => {
             e.stopPropagation()
             if (!wasDrag.current) setAnchor(e.currentTarget)
@@ -272,7 +299,8 @@ function Item({
             const handle = e.currentTarget
             const row = handle.parentElement!
             const board = row.closest<HTMLElement>('.board')
-            const area = row.closest<HTMLElement>('.workspace')!
+            const pane = row.closest<HTMLElement>('.workspace')!
+            const area = getComputedStyle(pane).overflowY === 'visible' ? pane.parentElement! : pane
             const startX = e.clientX,
               startY = e.clientY
             let x = startX,
@@ -326,7 +354,7 @@ function Item({
                 }
           }}
         >
-          <GripVertical size={17} />
+          {phoneRow ? <Ellipsis size={19} /> : <GripVertical size={17} />}
         </button>
       )}
       <StatusButton task={t} submit={save} />
@@ -373,22 +401,31 @@ function Item({
           onChange={(priority) => update({ ...t, priority })}
           compact={<Priority level={t.priority} />}
         />
-        <button
-          className="icon more"
-          aria-expanded={!!anchor}
-          aria-label={'Options for ' + t.title}
-          onClick={(e) => {
-            e.stopPropagation()
-            setAnchor(anchor ? null : e.currentTarget)
-          }}
-        >
-          <Ellipsis size={17} />
-        </button>
+        {!phoneRow && (
+          <button
+            className="icon more"
+            aria-expanded={!!anchor}
+            aria-label={'Options for ' + t.title}
+            onClick={(e) => {
+              e.stopPropagation()
+              setAnchor(anchor ? null : e.currentTarget)
+            }}
+          >
+            <Ellipsis size={17} />
+          </button>
+        )}
         {anchor && (
           <QuickMenu task={t} context={context} anchor={anchor} close={() => setAnchor(null)} />
         )}
       </div>
     </div>
+  )
+  return phoneRow ? (
+    <SwipeRow task={t} save={save}>
+      {item}
+    </SwipeRow>
+  ) : (
+    item
   )
 }
 export function TaskList(props: Props) {
@@ -396,6 +433,23 @@ export function TaskList(props: Props) {
   const projects = useMemo(() => projectOptions(data.projects), [data.projects])
   const [dragId, drag] = useState('')
   const [over, setOver] = useState('')
+  const board = useRef<HTMLDivElement>(null)
+  const [column, showColumn] = useState(0)
+  const tabs = data.board && touchLayout()
+  function jump(index: number) {
+    const el = board.current
+    if (!el) return
+    const step =
+      el.children[1].getBoundingClientRect().left - el.children[0].getBoundingClientRect().left
+    el.scrollTo({
+      left: step * index,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+  useEffect(() => {
+    showColumn(0)
+    board.current?.scrollTo(0, 0)
+  }, [props.view, data.board, props.filtered])
   const [closed, toggle] = useState<string[]>([])
   function drop(e: DragEvent, status: Status) {
     e.preventDefault()
@@ -424,60 +478,77 @@ export function TaskList(props: Props) {
       </div>
     )
   return (
-    <div className={(data.board ? 'board' : 'list') + (dragId ? ' dragging' : '')}>
-      {(data.board ? statuses : (['doing', 'todo', 'done'] as const)).map((s) => {
-        const items = tasks.filter((t) => t.status === s)
-        const collapsed = closed.includes(s) && !data.board && !dragId
-        if (!items.length && !data.board && !dragId) return null
-        return (
-          <section
-            className={'group ' + (over === s && dragId ? 'over' : '')}
-            key={s}
-            data-status={s}
-            onDragOver={(e) => {
-              if (dragId) {
-                e.preventDefault()
-                setOver(s)
+    <>
+      {tabs && <BoardTabs tasks={tasks} selected={column} jump={jump} />}
+      <div
+        ref={board}
+        onScroll={
+          tabs
+            ? (e) => {
+                const el = e.currentTarget
+                const step =
+                  el.children[1].getBoundingClientRect().left -
+                  el.children[0].getBoundingClientRect().left
+                if (step > 0) showColumn(Math.max(0, Math.min(2, Math.round(el.scrollLeft / step))))
               }
-            }}
-            onDrop={(e) => drop(e, s)}
-          >
-            <div className="group-header">
-              {data.board ? (
-                <span className={'status ' + s}>{s === 'done' && <Check size={12} />}</span>
-              ) : (
+            : undefined
+        }
+        className={(data.board ? 'board' : 'list') + (dragId ? ' dragging' : '')}
+      >
+        {(data.board ? statuses : (['doing', 'todo', 'done'] as const)).map((s) => {
+          const items = tasks.filter((t) => t.status === s)
+          const collapsed = closed.includes(s) && !data.board && !dragId
+          if (!items.length && !data.board && !dragId) return null
+          return (
+            <section
+              className={'group ' + (over === s && dragId ? 'over' : '')}
+              key={s}
+              data-status={s}
+              onDragOver={(e) => {
+                if (dragId) {
+                  e.preventDefault()
+                  setOver(s)
+                }
+              }}
+              onDrop={(e) => drop(e, s)}
+            >
+              <div className="group-header">
+                {data.board ? (
+                  <span className={'status ' + s}>{s === 'done' && <Check size={12} />}</span>
+                ) : (
+                  <button
+                    className="icon"
+                    aria-expanded={!collapsed}
+                    aria-label={'Toggle ' + statusNames[s]}
+                    onClick={() => toggle(collapsed ? closed.filter((c) => c !== s) : [...closed, s])}
+                  >
+                    <ChevronDown size={16} style={{ transform: collapsed ? 'rotate(-90deg)' : '' }} />
+                  </button>
+                )}
+                <h3>{statusNames[s]}</h3>
+                <span className="count">{items.length}</span>
                 <button
-                  className="icon"
-                  aria-expanded={!collapsed}
-                  aria-label={'Toggle ' + statusNames[s]}
-                  onClick={() => toggle(collapsed ? closed.filter((c) => c !== s) : [...closed, s])}
+                  className="icon add-in-group"
+                  aria-label={'Add to ' + statusNames[s]}
+                  onClick={() => create(s)}
                 >
-                  <ChevronDown size={16} style={{ transform: collapsed ? 'rotate(-90deg)' : '' }} />
+                  <Plus size={17} />
+                </button>
+              </div>
+              {!collapsed &&
+                items.map((t) => (
+                  <Item key={t.id} task={t} context={props} projects={projects} drag={drag} />
+                ))}
+              {data.board && !items.length && (
+                <button className="add-empty" onClick={() => create(s)}>
+                  <Plus size={15} />
+                  Add task
                 </button>
               )}
-              <h3>{statusNames[s]}</h3>
-              <span className="count">{items.length}</span>
-              <button
-                className="icon add-in-group"
-                aria-label={'Add to ' + statusNames[s]}
-                onClick={() => create(s)}
-              >
-                <Plus size={17} />
-              </button>
-            </div>
-            {!collapsed &&
-              items.map((t) => (
-                <Item key={t.id} task={t} context={props} projects={projects} drag={drag} />
-              ))}
-            {data.board && !items.length && (
-              <button className="add-empty" onClick={() => create(s)}>
-                <Plus size={15} />
-                Add task
-              </button>
-            )}
-          </section>
-        )
-      })}
-    </div>
+            </section>
+          )
+        })}
+      </div>
+    </>
   )
 }
