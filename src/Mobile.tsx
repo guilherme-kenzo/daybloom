@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Ellipsis, Plus, Sparkles, Sun } from 'lucide-react'
 import { android, invoke, touchLayout } from './bridge'
 import { day, labelDate, type Data } from './model'
@@ -10,7 +10,8 @@ export function useTouchLayout() {
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
   }, [])
-  useEffect(() => {
+  // Hide the desktop navigation before the first frame with the mobile dock.
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle('mobile', mobile)
   }, [mobile])
   return mobile
