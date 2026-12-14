@@ -115,51 +115,53 @@ export function Atlas({ farm }: { farm: Farm }) {
           {w.stats.crossings || 0} crossings · Day {w.day}
         </span>
       </div>
-      <div className="chart">
-        <canvas
-          width={width * unit}
-          height={height * unit}
-          ref={map}
-          role="img"
-          aria-label="Starling Valley map"
-        />
-        {pins.map(([x, y, sheet, index, name]) => (
-          <div key={name} className="map-pin" style={coords([x, y])}>
-            <i style={iconStyle(sheet, index)} />
-            <b>{name}</b>
-          </div>
-        ))}
-        <em style={coords([16, 37])}>Honey Lake</em>
-        <em style={coords([74, 40])}>Lantern Sound</em>
-        <svg viewBox={`0 0 ${width} ${height}`} aria-hidden>
-          {route.length > 1 && (
-            <>
-              <polyline
-                points={route.map(([x, y]) => x + 0.5 + ',' + (y + 0.5)).join(' ')}
-                fill="none"
-                stroke="#512844"
-                strokeWidth="1.25"
-                strokeLinejoin="round"
-              />
-              <polyline
-                points={route.map(([x, y]) => x + 0.5 + ',' + (y + 0.5)).join(' ')}
-                fill="none"
-                stroke="#ffd452"
-                strokeWidth=".75"
-                strokeLinejoin="round"
-              />
-              <circle
-                cx={route.at(-1)![0] + 0.5}
-                cy={route.at(-1)![1] + 0.5}
-                r="1"
-                stroke="#512844"
-                strokeWidth=".45"
-                fill="#ffda63"
-              />
-            </>
-          )}
-        </svg>
-        <span className="pip-pin" ref={pin} aria-label="Pip’s position" />
+      <div className="map-scroll">
+        <div className="chart">
+          <canvas
+            width={width * unit}
+            height={height * unit}
+            ref={map}
+            role="img"
+            aria-label="Starling Valley map"
+          />
+          {pins.map(([x, y, sheet, index, name]) => (
+            <div key={name} className="map-pin" style={coords([x, y])}>
+              <i style={iconStyle(sheet, index)} />
+              <b>{name}</b>
+            </div>
+          ))}
+          <em style={coords([16, 37])}>Honey Lake</em>
+          <em style={coords([74, 40])}>Lantern Sound</em>
+          <svg viewBox={`0 0 ${width} ${height}`} aria-hidden>
+            {route.length > 1 && (
+              <>
+                <polyline
+                  points={route.map(([x, y]) => x + 0.5 + ',' + (y + 0.5)).join(' ')}
+                  fill="none"
+                  stroke="#512844"
+                  strokeWidth="1.25"
+                  strokeLinejoin="round"
+                />
+                <polyline
+                  points={route.map(([x, y]) => x + 0.5 + ',' + (y + 0.5)).join(' ')}
+                  fill="none"
+                  stroke="#ffd452"
+                  strokeWidth=".75"
+                  strokeLinejoin="round"
+                />
+                <circle
+                  cx={route.at(-1)![0] + 0.5}
+                  cy={route.at(-1)![1] + 0.5}
+                  r="1"
+                  stroke="#512844"
+                  strokeWidth=".45"
+                  fill="#ffda63"
+                />
+              </>
+            )}
+          </svg>
+          <span className="pip-pin" ref={pin} aria-label="Pip’s position" />
+        </div>
       </div>
       <div className="map-caption">
         <i />

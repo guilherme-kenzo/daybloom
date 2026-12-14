@@ -1,5 +1,16 @@
 import { useRef, useEffect, useState, useMemo } from 'react'
-import { Pause, Play, ChevronUp, CloudRain, Snowflake, Sun, Moon } from 'lucide-react'
+import {
+  Maximize,
+  Minimize,
+  Radio,
+  Pause,
+  Play,
+  ChevronUp,
+  CloudRain,
+  Snowflake,
+  Sun,
+  Moon,
+} from 'lucide-react'
 import { rank, upgrades, type Farm } from './farm'
 import { gardenWeather, spells, farmSky, GARDEN_COST, borderName } from './game/garden'
 import { View } from './game/view'
@@ -134,13 +145,16 @@ function Valley({
 }
 type Props = {
   data: Data
+  expand: () => void
+  radio: () => void
+  full?: boolean
   collapse: () => void
   pause: () => void
   journal: () => void
   atlas: () => void
   bloom: number
 }
-export function FarmView({ data, collapse, pause, journal, atlas, bloom }: Props) {
+export function FarmView({ data, full, expand, radio, collapse, pause, journal, atlas, bloom }: Props) {
   const { farm } = data
   const view = useMemo(() => new View(farm), [farm])
   const w = farm.world
@@ -178,6 +192,20 @@ export function FarmView({ data, collapse, pause, journal, atlas, bloom }: Props
         </button>
       </div>
       <div className="hud top-right">
+        {full !== undefined && (
+          <>
+            <button aria-label="Radio" className="glass square" onClick={radio}>
+              <Radio size={17} />
+            </button>
+            <button
+              aria-label={full ? 'Exit full screen' : 'Expand farm'}
+              className="glass square"
+              onClick={expand}
+            >
+              {full ? <Minimize size={16} /> : <Maximize size={16} />}
+            </button>
+          </>
+        )}
         {spell && (
           <button className="glass garden-weather" onClick={journal} title={spells[spell].detail}>
             <Pixel name={spell === 'shower' ? 'can' : spell === 'bloom' ? 'bee' : 'sprout'} size={19} />

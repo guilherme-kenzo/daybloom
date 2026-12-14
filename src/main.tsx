@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { invoke } from './bridge'
+import { Dock, Calendar, useTouchLayout } from './Mobile'
+import { android, invoke } from './bridge'
 import {
   BookOpen,
   CalendarDays,
@@ -25,6 +26,7 @@ import '@fontsource-variable/nunito/index.css'
 import './style.css'
 import './farm.css'
 import './planner.css'
+import './mobile.css'
 import { Picker, projectOptions, priorityOptions, priorityName } from './Picker'
 import {
   apply,
@@ -67,6 +69,10 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
   const [data, set] = useState(() => ({ ...initial, farm: advance(initial.farm, Date.now()) }))
   const [view, setView] = useState('today')
   const [panel, open] = useState<Panel>(null)
+  const mobile = useTouchLayout()
+  const [drawer, showDrawer] = useState(false)
+  const [selected, choose] = useState('')
+  const [immersive, expand] = useState(false)
   const [sidebar, toggle] = useState(true)
   const [hidden, hide] = useState(false)
   const [filter, setFilter] = useState(false)
@@ -92,15 +98,18 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
   const { tasks, projects, board, farm } = data
   const project = projects.find((p) => p.id === view)
   const todayTasks = forDay(tasks, today, today)
-  const source = project
-    ? tasks.filter((t) => t.project === view)
-    : view === 'today'
-      ? todayTasks
-      : view === 'upcoming'
-        ? tasks
-            .filter((t) => t.date > today && t.status !== 'done')
-            .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
-        : tasks
+  const agenda = mobile && view === 'upcoming' ? selected : ''
+  const source = agenda
+    ? forDay(tasks, agenda, today)
+    : project
+      ? tasks.filter((t) => t.project === view)
+      : view === 'today'
+        ? todayTasks
+        : view === 'upcoming'
+          ? tasks
+              .filter((t) => t.date > today && t.status !== 'done')
+              .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+          : tasks
   const shown = source.filter(
     (t) =>
       (priority < 0 || t.priority === priority) &&
@@ -138,6 +147,8 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
     set((d) => ({ ...d, ...v }))
   }
   function go(id: string) {
+    showDrawer(false)
+    choose('')
     setView(id)
     resetFilters()
     scroller.current?.scrollTo(0, 0)
@@ -177,7 +188,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
     close()
   }
   function create(status: Status = 'todo') {
-    const date = view === 'upcoming' ? day(new Date(), 1) : today
+    const date = agenda || (view === 'upcoming' ? day(new Date(), 1) : today)
     open({
       ...fresh(date, project?.id || (filterProject === '*' ? '' : filterProject), status),
       priority: Math.max(0, priority),
@@ -256,6 +267,57 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
+  useEffect(() => {
+    if (!mobile) return
+    const back = () => {
+      if (document.querySelector('.picker-menu,.quick,.station-list')) {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        )
+        return
+      }
+      const dialog = document.querySelector('dialog[open]')
+      if (dialog?.querySelector('.chat-options')) {
+        ;(dialog.querySelector('.tool-mode[aria-expanded]') as HTMLElement)?.click()
+        return
+      }
+      if (dialog?.querySelector('.chat-library')) {
+        ;(dialog.querySelector('.chat-header .text-button') as HTMLElement)?.click()
+        return
+      }
+      if (dialog) {
+        dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+        return
+      }
+      if (drawer) showDrawer(false)
+      else if (immersive) expand(false)
+      else if (filter) setFilter(false)
+      else if (agenda) choose('')
+      else if (view !== 'today') go('today')
+      else if (android) void invoke('background')
+    }
+    const launch = (e: Event) => {
+      const action = (e as CustomEvent<string>).detail
+      if (panel || document.querySelector('dialog[open]')) return
+      showDrawer(false)
+      expand(false)
+      if (action === 'pip') open('assistant')
+      if (action === 'journal') open('journal')
+      if (action === 'today') go('today')
+      if (action === 'radio') showDrawer(true)
+      if (action === 'add') open(fresh(today))
+      if (action.startsWith('task:')) open(tasks.find((t) => t.id === action.slice(5)) || 'search')
+    }
+    window.addEventListener('daybloom:back', back)
+    window.addEventListener('daybloom:shortcut', launch)
+    return () => {
+      window.removeEventListener('daybloom:back', back)
+      window.removeEventListener('daybloom:shortcut', launch)
+    }
+  })
+  useEffect(() => {
+    if (android) void invoke('ready')
+  }, [])
   const panelTitle = !panel
     ? ''
     : typeof panel === 'string'
@@ -268,13 +330,27 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
           ? 'Edit project'
           : 'New project'
   return (
-    <div className={'app ' + (!sidebar ? 'compact' : '')}>
-      <aside>
+    <div
+      className={
+        'app ' +
+        (!mobile && !sidebar ? 'compact' : '') +
+        (mobile && drawer ? ' drawer-open' : '') +
+        (mobile && immersive ? ' immersive' : '')
+      }
+    >
+      {mobile && drawer && (
+        <button className="scrim" aria-label="Close menu" onClick={() => showDrawer(false)} />
+      )}
+      <aside inert={mobile && !drawer}>
         <div className="brand">
           <Pixel name="sprout" size={36} />
           <strong>Daybloom</strong>
-          <button className="icon" onClick={() => toggle(!sidebar)} aria-label="Toggle sidebar">
-            <PanelLeft size={17} />
+          <button
+            className="icon"
+            onClick={() => (mobile ? showDrawer(false) : toggle(!sidebar))}
+            aria-label={mobile ? 'Close' : 'Toggle sidebar'}
+          >
+            {mobile ? <X /> : <PanelLeft size={17} />}
           </button>
         </div>
         <nav>
@@ -360,11 +436,27 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
           </button>
         </div>
       </aside>
-      <main>
+      {mobile && (
+        <Dock
+          view={view}
+          go={go}
+          add={() => create()}
+          pip={() => open('assistant')}
+          more={() => showDrawer(true)}
+          offline={!!sync.error}
+        />
+      )}
+      <main inert={mobile && drawer}>
         {!hidden && (
           <FarmView
             data={data}
-            collapse={() => hide(true)}
+            collapse={() => {
+              expand(false)
+              hide(true)
+            }}
+            full={mobile ? immersive : undefined}
+            expand={() => expand(!immersive)}
+            radio={() => showDrawer(true)}
             pause={() => patch({ farm: { ...advance(farm, Date.now()), paused: !farm.paused } })}
             journal={() => open('journal')}
             atlas={() => open('map')}
@@ -394,6 +486,15 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
               )}
             </div>
             <div className="controls">
+              {mobile && (
+                <button
+                  className="icon search-now"
+                  aria-label="Search tasks"
+                  onClick={() => open('search')}
+                >
+                  <Search size={19} />
+                </button>
+              )}
               <div className="switch" role="group" aria-label="Task layout">
                 <button
                   aria-pressed={!board}
@@ -467,8 +568,17 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
               </span>
             </div>
           )}
-          {view === 'today' && (
-            <Goal filtered={filtered} data={data} today={today} date={today} edit={() => open('goal')} />
+          {mobile && view === 'upcoming' && (
+            <Calendar today={today} data={data} selected={agenda} choose={choose} />
+          )}
+          {(view === 'today' || agenda) && (
+            <Goal
+              filtered={filtered}
+              data={data}
+              today={today}
+              date={agenda || today}
+              edit={() => open('goal')}
+            />
           )}
           <TaskList
             tasks={shown}
@@ -523,7 +633,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
           {panel === 'goal' && (
             <GoalEditor
               data={data}
-              date={today}
+              date={agenda || today}
               save={(goals) => {
                 change(
                   goals.map(([date, text]) => ({ type: 'goal', date, text })),

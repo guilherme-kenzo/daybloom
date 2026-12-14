@@ -5,7 +5,7 @@ import type { Data } from './model'
 import { desktop, persist } from './storage'
 import { synchronize, type Checkpoint } from './sync'
 
-type Connection = { url: string; server: string }
+type Connection = { url: string; server: string; pip?: boolean }
 type Status = {
   connection: Connection | null
   busy: boolean
@@ -136,12 +136,16 @@ export function useSync(data: Data, initial: unknown, blocked: boolean, install:
       schedule(delay)
     }
   }
-  async function connect(url: string, token: string) {
+  async function connect(url: string, token: string, pair = false) {
     if (running.current) return false
     running.current = true
     update((s) => ({ ...s, busy: true, error: '' }))
     try {
-      const c = await invoke<Connection>('sync_connect', { url, token })
+      const c = await invoke<Connection | null>(pair ? 'pair' : 'sync_connect', { url, token })
+      if (!c) {
+        update((s) => ({ ...s, busy: false }))
+        return false
+      }
       connection.current = c
       update((s) => ({ ...s, busy: false, connection: c }))
       failures.current = 0

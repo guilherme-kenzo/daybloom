@@ -1,3 +1,4 @@
+import { touchLayout } from './bridge'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
@@ -234,12 +235,14 @@ function Item({
   const late = t.date && t.date < today && t.status !== 'done'
   const showDate = t.date && (late || view !== 'today')
   const date = showDate ? (t.date === today ? 'Today' : labelDate(t.date)) : ''
+  const wasDrag = useRef(false)
   const open = () => edit(t)
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
   return (
     <div
       className={'task ' + t.status}
-      draggable
+      data-task={t.id}
+      draggable={!touchLayout()}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', t.id)
         e.dataTransfer.effectAllowed = 'move'
@@ -255,6 +258,77 @@ function Item({
       onClick={open}
     >
       <GripVertical size={15} className="grip" />
+      {touchLayout() && (
+        <button
+          className="touch-grip"
+          aria-label={'Move ' + t.title}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (!wasDrag.current) setAnchor(e.currentTarget)
+            wasDrag.current = false
+          }}
+          onPointerDown={(e) => {
+            if (!e.isPrimary || e.button !== 0) return
+            const handle = e.currentTarget
+            const row = handle.parentElement!
+            const board = row.closest<HTMLElement>('.board')
+            const area = row.closest<HTMLElement>('.workspace')!
+            const startX = e.clientX,
+              startY = e.clientY
+            let x = startX,
+              y = startY,
+              frame = 0
+            wasDrag.current = false
+            handle.setPointerCapture(e.pointerId)
+            let target: HTMLElement | null = null
+            const hover = () => {
+              target?.classList.remove('drop-target')
+              const under = document.elementFromPoint(x, y)
+              target =
+                under?.closest<HTMLElement>('[data-task]') ??
+                under?.closest<HTMLElement>('[data-status]') ??
+                null
+              if (target !== row) target?.classList.add('drop-target')
+              row.style.setProperty('--drag-x', x - startX + 'px')
+              row.style.setProperty('--drag-y', y - startY + 'px')
+              if (board) board.scrollLeft += x < 44 ? -9 : x > innerWidth - 44 ? 9 : 0
+              const box = area.getBoundingClientRect()
+              area.scrollTop += y < box.top + 45 ? -8 : y > box.bottom - 45 ? 8 : 0
+              frame = requestAnimationFrame(hover)
+            }
+            handle.onpointermove = (event) => {
+              x = event.clientX
+              y = event.clientY
+              if (!wasDrag.current && Math.hypot(x - startX, y - startY) > 6) {
+                wasDrag.current = true
+                row.classList.add('moving')
+                drag(t.id)
+                hover()
+              }
+            }
+            handle.onlostpointercapture =
+              handle.onpointercancel =
+              handle.onpointerup =
+                (event) => {
+                  cancelAnimationFrame(frame)
+                  handle.onpointermove =
+                    handle.onlostpointercapture =
+                    handle.onpointerup =
+                    handle.onpointercancel =
+                      null
+                  target?.classList.remove('drop-target')
+                  row.classList.remove('moving')
+                  if (!wasDrag.current) return
+                  drag('')
+                  const status = target?.closest<HTMLElement>('[data-status]')?.dataset.status as
+                    Status | undefined
+                  if (status && event.type === 'pointerup') move(t.id, status, target?.dataset.task)
+                }
+          }}
+        >
+          <GripVertical size={17} />
+        </button>
+      )}
       <StatusButton task={t} submit={save} />
       <button
         className="task-title"

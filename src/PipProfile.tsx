@@ -1,4 +1,4 @@
-import { invoke } from './bridge'
+import { android, invoke } from './bridge'
 import { BookOpen, CalendarDays, Mail, MessageCircle, Plug, Terminal } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { desktop } from './storage'
@@ -11,7 +11,7 @@ const sources = [
 ] as const
 type Source = (typeof sources)[number][0]
 type Profile = Record<Source | 'enabled' | 'shell', boolean>
-type Settings = { profile: Profile; available: Source[]; warning?: string | null }
+type Settings = { limits?: Profile; profile: Profile; available: Source[]; warning?: string | null }
 
 export function usePipProfile() {
   const [settings, setSettings] = useState<Settings>()
@@ -55,6 +55,7 @@ export function usePipProfile() {
   return {
     profile,
     available,
+    limits: settings?.limits,
     busy,
     toggle,
     label: !profile ? 'Pip profile' : profile.enabled ? 'MCP on · ' + count : 'MCP off',
@@ -104,14 +105,19 @@ export function ProfileOptions({ access }: { access: Access }) {
         <input
           type="checkbox"
           checked={profile.enabled}
-          disabled={busy}
+          disabled={busy || access.limits?.enabled === false}
           onChange={() => toggle('enabled')}
         />
       </label>
-      <p>Pip can search and read these sources when you ask. Your choices stay on this device.</p>
+      <p>
+        Pip can search and read these sources when you ask.{' '}
+        {android
+          ? 'Your phone profile is stored separately on your Mac.'
+          : 'Your choices stay on this device.'}
+      </p>
       <div className="pip-sources">
         {sources.map(([id, name, Icon, server]) => {
-          const configured = available.includes(id)
+          const configured = available.includes(id) && access.limits?.[id] !== false
           return (
             <label key={id} className={profile.enabled && configured ? '' : 'inactive'}>
               <Icon size={16} />
@@ -140,11 +146,15 @@ export function ProfileOptions({ access }: { access: Access }) {
         <input
           type="checkbox"
           checked={profile.shell}
-          disabled={busy}
+          disabled={busy || access.limits?.shell === false}
           onChange={() => toggle('shell')}
         />
       </label>
-      <p>Allow local commands to read files in the Codex sandbox, independently of MCP.</p>
+      <p>
+        {android
+          ? 'Read files on your paired Mac in the Codex sandbox. Enable access on the Mac first.'
+          : 'Allow local commands to read files in the Codex sandbox, independently of MCP.'}
+      </p>
     </section>
   )
 }

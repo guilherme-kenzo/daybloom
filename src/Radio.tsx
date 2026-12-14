@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import type { Data } from './model'
 import { defaultStation, presets, streamUrl, type Station } from './stations'
+import { android, invoke } from './bridge'
 import { Modal } from './Dialogs'
 
 function StationEditor({
@@ -121,6 +122,11 @@ export function Radio({ data, patch }: { data: Data; patch: (delta: Partial<Data
   const active = status === 'loading' || status === 'playing'
   const current = useRef(0)
   function stop() {
+    if (android) {
+      void invoke('radio_pause').catch(() => setStatus('failed'))
+      setStatus('idle')
+      return
+    }
     current.current++
     const player = audio.current!
     player.pause()
@@ -128,7 +134,16 @@ export function Radio({ data, patch }: { data: Data; patch: (delta: Partial<Data
     player.load()
     setStatus('idle')
   }
-  function play(url: string) {
+  function play(url: string, list = stations) {
+    if (android) {
+      setStatus('loading')
+      void invoke('radio_play', {
+        stations: list,
+        station: list.findIndex((s) => s.url === url),
+        volume: mute ? 0 : volume,
+      }).catch(() => setStatus('failed'))
+      return
+    }
     const player = audio.current!
     const id = ++current.current
     player.src = url
@@ -156,7 +171,7 @@ export function Radio({ data, patch }: { data: Data; patch: (delta: Partial<Data
     custom[editor - presets.length] = value
     const selected = editor === stations.length ? editor : station
     if (selected === editor && stations[editor]?.url !== value.url) {
-      if (active) play(value.url)
+      if (active) play(value.url, [...presets, ...custom])
       else stop()
     }
     patch({ customStations: custom, station: selected })
@@ -171,6 +186,21 @@ export function Radio({ data, patch }: { data: Data; patch: (delta: Partial<Data
     })
     edit(null)
   }
+  const state = useRef({ station, stations, patch })
+  state.current = { station, stations, patch }
+  useEffect(() => {
+    if (!android) return
+    const update = (e: Event) => {
+      const { status, url } = (e as CustomEvent).detail
+      setStatus(status)
+      const { stations, station, patch } = state.current
+      const index = stations.findIndex((s) => s.url === url)
+      if (index !== -1 && index !== station) patch({ station: index })
+    }
+    window.addEventListener('daybloom:radio', update)
+    void invoke('radio_state').catch(() => setStatus('failed'))
+    return () => window.removeEventListener('daybloom:radio', update)
+  }, [])
   // A backup restore can replace the station list during playback.
   const selectedUrl = stations[station].url
   useEffect(() => {
@@ -179,7 +209,9 @@ export function Radio({ data, patch }: { data: Data; patch: (delta: Partial<Data
   }, [selectedUrl])
   useEffect(() => {
     audio.current!.volume = volume
-  }, [volume])
+    if (android)
+      void invoke('radio_volume', { volume: mute ? 0 : volume }).catch(() => setStatus('failed'))
+  }, [volume, mute])
   useEffect(() => {
     if (status !== 'loading') return
     const timeout = setTimeout(() => {

@@ -1,6 +1,6 @@
 import { Bubble, ChatLibrary } from './ChatViews'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { invoke } from './bridge'
+import { invoke, touchLayout } from './bridge'
 import {
   ArrowUp,
   Check,
@@ -38,7 +38,9 @@ export function Assistant({
   const history = usePipChats()
   const { chat } = history
   const [sending, setSending] = useState<Message | null>(null)
-  const [compact, setCompact] = useState(() => localStorage.getItem(compactKey) === 'true')
+  const [compact, setCompact] = useState(
+    () => touchLayout() || localStorage.getItem(compactKey) === 'true',
+  )
   const access = usePipProfile()
   const [customize, setCustomize] = useState(false)
   const [error, setError] = useState('')
@@ -141,7 +143,16 @@ export function Assistant({
 
   return (
     <div className={'pip-shell ' + (compact ? 'pip-compact' : 'wide')}>
-      {desktop && !compact && <ChatLibrary history={history} locked={locked} reset={resetView} />}
+      {desktop && !compact && (
+        <ChatLibrary
+          history={history}
+          locked={locked}
+          reset={() => {
+            if (touchLayout()) setCompact(true)
+            resetView()
+          }}
+        />
+      )}
       <div className="chat-pane">
         <header className="chat-header">
           <h2>Ask Pip</h2>
@@ -164,12 +175,12 @@ export function Assistant({
               className="text-button"
               title={compact ? 'Open chats' : 'Compact view'}
               onClick={() => {
-                localStorage.setItem(compactKey, String(!compact))
+                if (!touchLayout()) localStorage.setItem(compactKey, String(!compact))
                 setCompact(!compact)
               }}
             >
               {compact ? <Maximize2 size={15} /> : <Minimize2 size={15} />}
-              {compact ? 'Open chats' : 'Compact view'}
+              {touchLayout() ? (compact ? 'Chats' : 'Back') : compact ? 'Open chats' : 'Compact view'}
             </button>
           )}
           <button className="icon" onClick={close} aria-label="Close">
@@ -285,7 +296,7 @@ export function Assistant({
                   rows={1}
                   value={working ? '' : chat.draft}
                   ref={input}
-                  autoFocus
+                  autoFocus={!touchLayout()}
                   onChange={(e) => history.edit(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

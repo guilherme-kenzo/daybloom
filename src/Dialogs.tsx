@@ -21,6 +21,8 @@ import {
   type Project,
   type Task,
 } from './model'
+import { android } from './bridge'
+import { Reminders } from './Mobile'
 import { desktop, exportData, importData } from './storage'
 import { SyncSettings } from './SyncSettings'
 import { PipSettings } from './PipProfile'
@@ -44,6 +46,7 @@ export function Modal({
   useEffect(() => {
     const el = ref.current!
     el.showModal()
+    if (kind === 'assistant' && android) return
     const field = el.querySelector<HTMLElement>('input:not([type=checkbox]),textarea')
     field?.focus()
     return () => el.close()
@@ -528,8 +531,9 @@ export function Settings({
           onChange={(e) => patch({ motion: e.target.checked })}
         />
       </label>
+      {android && <Reminders />}
       {desktop && <SyncSettings sync={sync} />}
-      {desktop && <PipSettings />}
+      {desktop && (!android || sync.connection?.pip) && <PipSettings />}
       <h3>Workspace</h3>
       <div className="row">
         <button className="subtle" onClick={backup}>
@@ -581,7 +585,7 @@ export function Settings({
           </button>
         </div>
       )}
-      <h3>Keyboard shortcuts</h3>
+      <h3 className="shortcut">Keyboard shortcuts</h3>
       {['New task', 'Search', 'Ask Pip', 'Switch list / board', 'Toggle sidebar'].map((s, i) => (
         <div className="shortcut" key={s}>
           {s}
@@ -589,7 +593,7 @@ export function Settings({
         </div>
       ))}
       <div className="credits">
-        <Pixel name="sprout" size={20} /> Daybloom · 0.7.4
+        <Pixel name="sprout" size={20} /> Daybloom · {android ? '0.8.0' : '0.7.4'}
       </div>
     </div>
   )

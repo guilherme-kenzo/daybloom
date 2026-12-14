@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { invoke } from './bridge'
+import { android, invoke } from './bridge'
 import { Cloud, CloudCheck, CloudOff, FolderOpen, RefreshCw } from 'lucide-react'
 import type { SyncStatus } from './useSync'
 
@@ -18,7 +18,7 @@ export function SyncSettings({ sync }: { sync: SyncStatus }) {
     : busy
       ? 'Connecting…'
       : !connection
-        ? 'Sync across computers'
+        ? 'Sync across devices'
         : waiting
           ? 'Waiting for edits'
           : last
@@ -55,6 +55,22 @@ export function SyncSettings({ sync }: { sync: SyncStatus }) {
                 Merge tasks, projects, daily goals and farm progress with the other computers on this
                 server. Lighting, layout and radio stay on this device.
               </small>
+              {android && (
+                <>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => void sync.connect('', '', true)}
+                  >
+                    Pair Mac & merge workspace
+                  </button>
+                  <small>
+                    With Tailscale connected, choose the private Daybloom pairing file from your Mac to
+                    enable sync and Pip. For sync alone, enter a server below.
+                  </small>
+                </>
+              )}
               <label>
                 Server URL
                 <input
@@ -85,7 +101,7 @@ export function SyncSettings({ sync }: { sync: SyncStatus }) {
           ) : (
             <>
               <small>
-                Changes sync automatically. Disconnecting keeps this workspace on your computer.
+                Changes sync automatically. Disconnecting keeps this workspace on this device.
               </small>
               <div className="row">
                 <button className="primary" disabled={busy} onClick={sync.now}>
@@ -111,7 +127,7 @@ export function SyncSettings({ sync }: { sync: SyncStatus }) {
             }}
           >
             <FolderOpen size={14} />
-            Open recovery folder
+            {android ? 'Export recovery copy' : 'Open recovery folder'}
           </button>
           {error && (
             <p role="alert" className="error">
