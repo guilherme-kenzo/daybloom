@@ -1,0 +1,62 @@
+.updates {
+  padding: 14px;
+  margin: 4px 0 20px;
+  border-radius: 16px;
+  border: 1px solid #b8a3e32e;
+  background: linear-gradient(120deg, #332e45, #282534);
+  display: grid;
+  gap: 13px;
+  font-size: 14px;
+}
+.update-state,
+.updates label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.update-state > svg {
+  color: #c9b0ff;
+  flex-shrink: 0;
+}
+.update-state > button,
+.updates label input {
+  margin-left: auto;
+}
+.updates small {
+  display: block;
+  margin-top: 3px;
+  color: #bfb7d1;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.updates label {
+  font-size: 13px;
+  min-height: 32px;
+  color: #d5cfe3;
+}
+.updates button {
+  min-height: 38px;
+}
+.updates .release-notes {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #e0d8ee;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.nav-item .update-badge {
+  background: #493958;
+  color: #e8d3ff;
+  padding: 3px 7px;
+  border-radius: 10px;
+}
+.dock .update-dot {
+  position: absolute;
+  top: 4px;
+  right: 23%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #debbff;
+}

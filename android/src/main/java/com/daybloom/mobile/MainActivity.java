@@ -159,6 +159,28 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             switch(method){
                 case "ready": ready=true; deliver(); reply(id,null); break;
                 case "background": moveTaskToBack(true); reply(id,null); break;
+                case "update_check":
+                    app.network.execute(()->{
+                        try { reply(id,Updates.check()); } catch(Exception e){ fail(id,e); }
+                    });
+                    break;
+                case "update_install":
+                    if (!getPackageManager().canRequestPackageInstalls()) {
+                        startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName())));
+                        reply(id,"permission");
+                        break;
+                    }
+                    app.network.execute(()->{
+                        try {
+                            Intent install = Updates.installer(app, args.getString("version"));
+                            runOnUiThread(()->{
+                                try { startActivity(install); reply(id,"installer"); }
+                                catch(Exception e){ fail(id,new IOException("Could not open the Android installer.")); }
+                            });
+                        } catch(Exception e){fail(id,e);}
+                    });
+                    break;
                 case "reminders": reply(id,Today.enabled(this)); break;
                 case "reminders_set":
                     boolean on=args.getBoolean("on");

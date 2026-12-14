@@ -43,6 +43,7 @@ import {
 } from './model'
 import { advance, note, upgrades } from './farm'
 import { desktop, importData, load } from './storage'
+import { useUpdates } from './Updates'
 import { useSync } from './useSync'
 import { FarmView, Journal, Pixel } from './FarmView'
 import { Goal, TaskList } from './Tasks'
@@ -70,6 +71,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
   const [view, setView] = useState('today')
   const [panel, open] = useState<Panel>(null)
   const mobile = useTouchLayout()
+  const updates = useUpdates()
   const [drawer, showDrawer] = useState(false)
   const [selected, choose] = useState('')
   const [immersive, expand] = useState(false)
@@ -427,6 +429,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
           >
             <SettingsIcon />
             <span>Settings</span>
+            {updates.next && <small className="update-badge">Update</small>}
             {sync.connection && (
               <i
                 className={'sync-dot' + (sync.error ? ' offline' : '')}
@@ -444,6 +447,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
           pip={() => open('assistant')}
           more={() => showDrawer(true)}
           offline={!!sync.error}
+          update={!!updates.next}
         />
       )}
       <main inert={mobile && drawer}>
@@ -612,6 +616,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
               data={data}
               patch={patch}
               sync={sync}
+              updates={updates}
               restore={(d) => {
                 sync.reset()
                 celebrate(0)

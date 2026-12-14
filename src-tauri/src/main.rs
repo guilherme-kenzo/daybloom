@@ -5,6 +5,7 @@ mod mobile;
 mod pip;
 mod storage;
 mod sync;
+mod updates;
 use tauri::Manager;
 
 fn main() {
@@ -22,7 +23,11 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
+            updates::update_check,
+            updates::update_install,
+            updates::update_restart,
             agent::ask_agent,
             agent::cancel_agent,
             chats::pip_chat_index,

@@ -22,6 +22,8 @@ import {
   type Task,
 } from './model'
 import { android } from './bridge'
+import { UpdateSettings, type useUpdates } from './Updates'
+import { version } from '../package.json'
 import { Reminders } from './Mobile'
 import { desktop, exportData, importData } from './storage'
 import { SyncSettings } from './SyncSettings'
@@ -484,7 +486,9 @@ export function Settings({
   patch,
   restore,
   sync,
+  updates,
 }: {
+  updates: ReturnType<typeof useUpdates>
   sync: SyncStatus
   data: Data
   patch: (d: Partial<Data>) => void
@@ -510,6 +514,7 @@ export function Settings({
   }
   return (
     <div className="settings">
+      {desktop && <UpdateSettings state={updates} blocked={!!sync.failure || sync.busy} />}
       <h3>Farm lighting</h3>
       <div className="scenes">
         {(['auto', 'day', 'sunset'] as const).map((s, i) => (
@@ -593,7 +598,7 @@ export function Settings({
         </div>
       ))}
       <div className="credits">
-        <Pixel name="sprout" size={20} /> Daybloom · {android ? '0.8.0' : '0.7.4'}
+        <Pixel name="sprout" size={20} /> Daybloom · {version}
       </div>
     </div>
   )

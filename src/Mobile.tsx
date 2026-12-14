@@ -24,6 +24,7 @@ export function Dock({
   pip,
   more,
   offline,
+  update,
 }: {
   view: string
   go: (id: string) => void
@@ -31,6 +32,7 @@ export function Dock({
   pip: () => void
   more: () => void
   offline: boolean
+  update: boolean
 }) {
   return (
     <nav className="dock" aria-label="Main">
@@ -51,7 +53,7 @@ export function Dock({
       </button>
       <button aria-current={!['today', 'upcoming'].includes(view) ? 'page' : undefined} onClick={more}>
         <Ellipsis />
-        More{offline && <i className="sync-dot offline" />}
+        More{offline ? <i className="sync-dot offline" /> : update && <i className="update-dot" />}
       </button>
     </nav>
   )

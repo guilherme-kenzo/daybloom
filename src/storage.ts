@@ -152,3 +152,11 @@ export async function importData() {
   })
   return file ? decode(await file.text()) : null
 }
+
+export async function flushWrites() {
+  let last
+  do {
+    last = queue
+    await last
+  } while (last !== queue)
+}
