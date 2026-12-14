@@ -26,3 +26,10 @@ password
 .env.local
 sync-connection.json
 workspace.json
+
+pip-server/target/
+pip-server/core/target/
+invite.json
+server.env
+adapters.toml
+tls.crt

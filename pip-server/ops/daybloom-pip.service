@@ -1,0 +1,21 @@
+[Unit]
+Description=Daybloom Pip over private Tailscale HTTPS
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=DAYBLOOM_PIP_CONFIG=%h/.config/daybloom-pip/adapters.toml
+EnvironmentFile=-%h/.config/daybloom-pip/server.env
+WorkingDirectory=%h/.local/share/daybloom-pip
+ExecStart=%h/.local/bin/daybloom-pip serve
+Restart=always
+RestartSec=10
+KillMode=control-group
+TimeoutStopSec=10
+NoNewPrivileges=yes
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=default.target

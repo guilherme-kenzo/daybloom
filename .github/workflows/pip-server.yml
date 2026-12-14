@@ -1,0 +1,48 @@
+name: Pip server
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &inputs
+      - .github/workflows/pip-server.yml
+      - pip-server/**
+  pull_request:
+    paths: *inputs
+permissions:
+  contents: read
+concurrency:
+  group: pip-server-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: pip-server
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test host permissions, QR invitations and HTTP routes
+        run: |
+          shellcheck ops/*.sh
+          cargo fmt --all --check
+          cargo test --workspace --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          python3 tests/identity.py
+      - name: Package Linux x86-64 server and user service
+        run: |
+          cargo build --release --locked
+          target/release/daybloom-pip --version
+          mkdir -p dist/target/release
+          cp target/release/daybloom-pip dist/target/release/
+          cp -R ops README.md dist/
+          tar -C dist -czf daybloom-pip-linux-x86_64.tar.gz .
+          sha256sum daybloom-pip-linux-x86_64.tar.gz > daybloom-pip-linux-x86_64.tar.gz.sha256
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: daybloom-pip-linux-x86_64
+          path: pip-server/daybloom-pip-linux-x86_64.tar.gz*
+          if-no-files-found: error
+          retention-days: 14

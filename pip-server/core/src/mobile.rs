@@ -3,30 +3,30 @@ use crate::{agent, pip};
 use serde_json::{json, Value};
 use std::path::Path;
 
-fn constrain(mut chosen: pip::Profile, mac: pip::Profile) -> pip::Profile {
-    chosen.enabled &= mac.enabled;
-    chosen.email &= mac.email;
-    chosen.telegram &= mac.telegram;
-    chosen.calendar &= mac.calendar;
-    chosen.obsidian &= mac.obsidian;
-    chosen.shell &= mac.shell;
+fn constrain(mut chosen: pip::Profile, host: pip::Profile) -> pip::Profile {
+    chosen.enabled &= host.enabled;
+    chosen.email &= host.email;
+    chosen.telegram &= host.telegram;
+    chosen.calendar &= host.calendar;
+    chosen.obsidian &= host.obsidian;
+    chosen.shell &= host.shell;
     chosen
 }
 
-fn handle(root: &Path, input: Value) -> Result<Value, String> {
+pub fn handle(root: &Path, input: Value) -> Result<Value, String> {
     let device = root.join("phone");
     std::fs::create_dir_all(&device).map_err(|e| e.to_string())?;
-    let mac = pip::read(root)?;
+    let host = pip::read(root)?;
     let selected = || serde_json::from_value(input["profile"].clone()).map_err(|e| e.to_string());
     let profile = match input["action"].as_str() {
-        Some("profile") => constrain(pip::read(&device)?, mac),
+        Some("profile") => constrain(pip::read(&device)?, host),
         Some("preferences") => {
-            let profile = constrain(selected()?, mac);
+            let profile = constrain(selected()?, host);
             pip::write(&device, profile)?;
             profile
         }
         Some("ask") => {
-            let profile = constrain(pip::read(&device)?, mac);
+            let profile = constrain(pip::read(&device)?, host);
             if selected()? != profile {
                 return Err("Profile changed".into());
             }
@@ -46,7 +46,7 @@ fn handle(root: &Path, input: Value) -> Result<Value, String> {
         _ => return Err("Invalid operation".into()),
     };
     let mut info = serde_json::to_value(pip::settings(profile)).map_err(|e| e.to_string())?;
-    info["limits"] = json!(mac);
+    info["limits"] = json!(host);
     Ok(info)
 }
 
@@ -70,17 +70,17 @@ pub fn serve() -> i32 {
 mod tests {
     use super::*;
     #[test]
-    fn device_cannot_extend_desktop_access() {
+    fn device_cannot_extend_host_access() {
         let requested = pip::Profile {
             shell: true,
             ..Default::default()
         };
-        let mac = pip::Profile {
+        let host = pip::Profile {
             enabled: false,
             email: false,
             ..Default::default()
         };
-        assert_eq!(constrain(requested, mac), mac);
-        assert_eq!(constrain(mac, requested), mac);
+        assert_eq!(constrain(requested, host), host);
+        assert_eq!(constrain(host, requested), host);
     }
 }

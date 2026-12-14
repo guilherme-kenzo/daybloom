@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod agent;
 mod chats;
-mod mobile;
+use daybloom_pip_core::mobile;
 mod pip;
 mod storage;
 mod sync;
