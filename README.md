@@ -33,6 +33,33 @@ The first launch includes a few editable examples. **Settings → Remove example
 
 ![Kanban board in daylight](docs/board.png)
 
+## Install and update
+
+Get the [latest release](https://github.com/guilherme-kenzo/daybloom/releases/latest) for Android or Apple silicon. On a Mac, extract the app archive and move Daybloom into your Applications folder. The Mac bundle is signed locally and has no Apple notarization. macOS may ask you to approve it. Keep an existing installation and its data until you have verified an upgrade.
+
+If you use a version older than 0.9.0, install the current release manually once. For Android, install the release APK over the previous signed release. Uninstalling erases local data. A debug APK uses a separate signature and cannot update a release installation.
+
+Starting with 0.9.0, **Settings → App updates** checks the public GitHub Releases feed at startup and daily while open. Turn off **Check automatically** for manual checks only. These requests require no sign-in and send no workspace content. Installation starts when you choose **Download and install**. Daybloom verifies the release before installing it. Restart the desktop app when prompted to finish installing. Android may prompt for permission to install from Daybloom. Return to the app, choose **Continue**, then confirm in the system installer. The updater never needs your sync or Pip credentials.
+
+On Android, open **More → Settings → App updates**. See [Publishing Daybloom](docs/publishing.md) for the release process.
+
+## Using Daybloom on a phone
+
+- In List, swipe a title right to complete or reopen it. Swipe left on an open task due today, overdue or unscheduled to defer it until tomorrow. **Undo** reverses the move. Other scheduled tasks stay on their chosen date.
+- Tap **•••** for actions or drag that handle to reorder a task. In Board, swipe between columns or tap the status and count above the cards. The grip moves cards.
+- When the unfiltered **Today** list has three or fewer open tasks, **Coming up** previews the next three dates with a goal or open task. Select one to see its plan. Scroll to give the task list more space or hide the farm entirely. This preference stays on the device.
+- From a browser or another app, use **Share → Daybloom** with a link or plain text. The first line becomes an editable title. Only **Create task** saves it. If an editor is already open, the shared draft waits.
+
+## Pip dictation
+
+In **Ask Pip**, tap the microphone, choose a language, then **Start**. Portuguese (Brazil) is selected initially. Finish speaking and review the draft before sending it. You can edit the text or cancel. macOS uses Speech and requests microphone and speech recognition permission. Android opens the device speech provider. Where available, the app prefers on-device recognition. Your system may process audio online. Daybloom adds the transcript to your chat draft and keeps no audio recordings. Dictation uses no separate OpenAI API key. On a device without a speech provider, use a voice-enabled keyboard.
+
+## Time away
+
+After five minutes without input, even when left open in front, Daybloom marks the session idle. Backgrounding also marks it idle. The farm uses its usual clock. The renderer uses fewer frames while idle, and the simulation preserves its catch-up limit when the device sleeps.
+
+When you return after at least five minutes, tap **While you were away** to read up to seven highlights. **Farm journal → Diary** keeps the last ten recaps on this device. The list uses actual valley news and log entries, groups repeated actions and leaves out task text. If the farm was paused and nothing happened, there is no recap.
+
 ## How the farm works
 
 Starling Valley starts automatically above the list and board. The scene follows Pip around the valley. All gameplay is autonomous, including fishing, meals, travel, gifts, purchases, crafting, sleep and story rewards. The only optional purchases you make are the three farm companions in the journal.

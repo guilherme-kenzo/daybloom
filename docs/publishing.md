@@ -1,0 +1,12 @@
+# Publishing Daybloom
+
+The CI builds for pull requests use debug or unsigned packages. Release signing stays on the maintainer’s Apple silicon Mac. Keep encrypted backups of the Android signing identity and the Tauri updater key. A release signed by a different key cannot upgrade the existing install base.
+
+1. Use Node 22, Rust, Xcode Command Line Tools with Swift, Python 3, GitHub CLI, JDK 21 and the Android SDK described in [the Android guide](../android/README.md). Set `JAVA_HOME` and `ANDROID_HOME`. Install JavaScript dependencies with `npm ci`.
+2. Bump the version in package.json and its lockfile, the Rust package and its lockfile, tauri.conf.json and android/build.gradle. Increase Android’s versionCode. Write short plain-text notes at `docs/releases/<version>.md` with a title on the first line.
+3. Run the tests described in the [README](../README.md). Commit to main, push and verify CI. Ensure the checkout is clean. Run `./scripts/release.sh`. The script checks for the existing signing files. The Android directory may be set using `DAYBLOOM_SIGNING_DIR`. The Tauri private key path may be set using `TAURI_SIGNING_PRIVATE_KEY`. Its public counterpart must match the key embedded in the app.
+4. Inspect the packages in `releases/<version>/`. Verify the Android signer against the previous release, the Mac code signature, version binding and SHA256SUMS. Test on a disposable profile. Never include credentials, personal data, signing keys, local build paths or private pairing files.
+5. Run `./scripts/release.sh publish` on the same clean commit. It creates a draft on the Daybloom repository with the APK, the Mac app archive, its version-bound signature, checksums and `latest.json`. Only after all uploads finish does it publish the release and mark it latest. If interrupted before publication, inspect the draft before retrying.
+6. Check the [live manifest](https://github.com/guilherme-kenzo/daybloom/releases/latest/download/latest.json) and test both updates from an earlier version. Use a new, higher version to deliver fixes. Both apps reject downgrades.
+
+Keep the latest stable release complete for both platforms. GitHub must redirect its latest release assets to an HTTPS download host. Each client independently verifies an update before installation. The Mac uses the public key embedded in its bundle. Android checks the hash, version, package name and installed APK signer, then invokes the system installer.
