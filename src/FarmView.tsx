@@ -85,6 +85,7 @@ function Valley({
         const now = view.sample(Date.now(), scene, run)
         try {
           painter.paint(now)
+          if (!prevView) el.dataset.painted = 'true'
           if (caption.current) caption.current.hidden = !(view.bubble && view.job.line && view.leg.main)
           const name = region(view.w)
           const { job, f } = view

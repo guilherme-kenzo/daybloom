@@ -13,6 +13,24 @@ async function fits(p: Page) {
       .evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth).filter((n) => n > 1)),
   ).toEqual([])
 }
+test('the farm shows the dusk landscape until its first frame is ready', async ({ page }) => {
+  let release!: () => void
+  const ready = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/valley/people.webp', async (route) => {
+    await ready
+    await route.continue()
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const canvas = page.locator('.valley-view')
+  try {
+    await expect(page.locator('.farm')).toHaveCSS('background-image', /dusk\.webp/)
+    await expect(canvas).toHaveCSS('opacity', '0')
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  } finally {
+    release()
+  }
+  await expect(canvas).toHaveCSS('opacity', '1')
+})
 test('phone schedule, future goal, filters and undo', async ({ page: p }) => {
   await p.goto('/')
   await tap(p, 'Upcoming')

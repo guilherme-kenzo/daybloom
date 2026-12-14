@@ -4,8 +4,17 @@
   flex-shrink: 0;
   isolation: isolate;
   position: relative;
-  background: #413456;
+  background: #413456 url(/art/dusk.webp) center / cover;
   overflow: hidden;
+}
+/* An opaque canvas starts out black while the sprite sheets decode. */
+.valley-view:not([data-painted]) {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .valley-view {
+    transition: opacity 180ms ease-out;
+  }
 }
 .valley-view,
 .farm:after {
