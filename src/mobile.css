@@ -516,6 +516,15 @@ html.mobile {
   & .toast {
     position: fixed;
     bottom: calc(var(--dock) + 9px);
+    padding: 5px 9px 5px 12px;
+    & button {
+      min-width: 40px;
+      min-height: 44px;
+    }
+    & button:not(.icon) {
+      min-width: 52px;
+      margin-left: 0;
+    }
     max-width: 94vw;
     width: max-content;
     white-space: normal;

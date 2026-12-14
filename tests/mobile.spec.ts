@@ -170,6 +170,9 @@ test('swiping a title completes or defers without opening the editor, and undo w
   const session = await p.context().newCDPSession(p)
   const task = p.locator('.task-title', { hasText: 'Pick up groceries' })
   await expect(task).toBeVisible()
+  await p.evaluate(async () => {
+    await document.fonts.ready
+  })
   async function swipe(direction: number) {
     await expect(
       p.locator('[data-status="todo"] .task-title', { hasText: 'Pick up groceries' }),
@@ -191,11 +194,20 @@ test('swiping a title completes or defers without opening the editor, and undo w
   }
   await swipe(1)
   await expect(p.locator('.toast')).toContainText('Task complete')
+  await expect(
+    p.locator('[data-status="done"] .task-title', { hasText: 'Pick up groceries' }),
+  ).toBeVisible()
   await expect(p.locator('dialog')).toHaveCount(0)
-  await tap(p, 'Undo')
+  // Keep low-level touch injection scoped to the swipe. A second CDP
+  // sequence immediately after the first may be consumed by Chromium.
+  await p.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(p.locator('.toast')).toHaveCount(0)
   await swipe(-1)
   await expect(task).toHaveCount(0)
-  await tap(p, 'Undo')
+  // Keep low-level touch injection scoped to the swipe. A second CDP
+  // sequence immediately after the first may be consumed by Chromium.
+  await p.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(p.locator('.toast')).toHaveCount(0)
   await expect(task).toHaveCount(1)
 })
 test('the foreground can go idle and the diary preserves the return note', async ({ page: p }) => {
