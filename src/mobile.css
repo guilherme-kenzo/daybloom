@@ -1386,3 +1386,50 @@ html.mobile .actions-shade {
   z-index: 24;
   touch-action: none;
 }
+
+html.mobile .phone-pip .pip-setup,
+html.mobile .settings .phone-pip {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+html.mobile .settings .phone-pip {
+  margin: 16px 0;
+  border: 1px solid #bba5de30;
+  border-radius: 16px;
+  padding: 13px;
+  background: #302b3e;
+}
+html.mobile .settings .phone-pip .setting-row {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+html.mobile .phone-pip .pip-setup {
+  font-size: 14px;
+  color: #ccc3dc;
+}
+html.mobile .chat-footer .pip-setup {
+  margin-top: 8px;
+}
+html.mobile .phone-pip .pip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+html.mobile .phone-pip .pip-actions button {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 9px;
+  min-height: 44px;
+  font-size: 12px;
+}
+html.mobile .phone-pip .pip-online {
+  color: #a7e1bc;
+}
+html.mobile .phone-pip .setting-row > svg {
+  color: #c9afff;
+}

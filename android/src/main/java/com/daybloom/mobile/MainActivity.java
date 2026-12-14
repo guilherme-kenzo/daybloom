@@ -220,12 +220,27 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                         requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);
                     } else reminders(id,on);
                     break;
+                case "scan_pip":
+                    if(documentId!=0)throw new IOException("A picker is already open.");
+                    documentId=id;
+                    try {
+                        Intent scan=new com.journeyapps.barcodescanner.ScanOptions()
+                            .setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                            .setPrompt("Scan the QR code from your Pip server")
+                            .setBeepEnabled(false).setOrientationLocked(false)
+                            .setBarcodeImageEnabled(false).createScanIntent(this);
+                        startActivityForResult(scan,35);
+                    } catch(Exception e) {
+                        documentId=0;
+                        throw new IOException("Camera unavailable. Choose a private pairing file instead.");
+                    }
+                    break;
                 case "import_workspace": case "pair": case "pair_pip": case "export_workspace":
                     document(id,method,args.optString("data",null)); break;
                 case "sync_backups": recovery(id); break;
                 default:
                     if(method.startsWith("radio_")) { radio(id,method,args); return; }
-                    boolean remote=method.startsWith("sync_") || method.endsWith("_agent") || method.endsWith("pip_profile") || method.equals("pip_pairing") || method.equals("pip_disconnect");
+                    boolean remote=method.startsWith("sync_") || method.endsWith("_agent") || method.endsWith("pip_profile") || method.equals("pip_server") || method.equals("pip_disconnect");
                     (remote?app.network:app.disk).execute(()->{
                         try { reply(id,remote?app.connection.call(method,args):app.local(method,args)); }
                         catch(Exception e){fail(id,e);}
@@ -278,6 +293,15 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             speechId=0;
             return;
         }
+        if(code==35) {
+            int id=documentId;
+            documentId=0;
+            if(id==0)return;
+            if(result!=RESULT_OK || intent==null){reply(id,null);return;}
+            try { confirmPip(id,intent.getStringExtra("SCAN_RESULT"),true); }
+            catch(Exception e){ fail(id,new IOException("Invalid Pip QR. Generate a new code on your server.")); }
+            return;
+        }
         if(code!=31 && code!=32 && code!=33)return;
         int id=documentId;
         String output=export;
@@ -291,27 +315,54 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){out.write(output.getBytes(UTF_8));}
                     reply(id,true);
                 } else {
+                    if(code==33){
+                        try {
+                            PipCode codeData=PipCode.read(getContentResolver(),uri);
+                            confirmPip(id,codeData.text,codeData.qr);
+                        } catch(Exception e) {
+                            fail(id,new IOException("Choose the Pip server’s phone.daybloom file or QR image."));
+                        }
+                        return;
+                    }
                     String raw;
                     try(InputStream in=getContentResolver().openInputStream(uri)){raw=Connection.readStream(in,code!=32?16384:32*1024*1024);}
                     if(code==32) { reply(id,raw); return; }
                     JSONObject pairing=new JSONObject(raw);
-                    boolean pip=code==33;
-                    pairing.getString(pip?"certificate":"server");
+                    pairing.getString("server");
                     java.net.URI address=new java.net.URI(pairing.getString("url"));
                     if(!"https".equals(address.getScheme()) || address.getHost()==null || address.getUserInfo()!=null)
                         throw new IOException("Invalid HTTPS pairing file.");
                     String origin=address.getHost()+(address.getPort()<0?"":":"+address.getPort());
                     runOnUiThread(()->new AlertDialog.Builder(this)
-                        .setTitle(pip?"Pair Pip with your Mac?":"Merge this workspace?")
-                        .setMessage((pip?"Pip will send your prompts and task context to ":"Tasks, goals, projects and farm progress will sync with ")+origin+". Only continue if you recognize this address.")
+                        .setTitle("Merge this workspace?")
+                        .setMessage("Tasks, goals, projects and farm progress will sync with "+origin+". Only continue if you recognize this address.")
                         .setNegativeButton("Cancel",(dialog,which)->reply(id,null))
                         .setOnCancelListener(dialog->reply(id,null))
-                        .setPositiveButton(pip?"Pair":"Connect and merge",(dialog,which)->app.network.execute(()->{
-                            try{ reply(id,app.connection.call(pip?"pip_connect":"sync_connect",pairing)); }
+                        .setPositiveButton("Connect and merge",(dialog,which)->app.network.execute(()->{
+                            try{ reply(id,app.connection.call("sync_connect",pairing)); }
                             catch(Exception e){ fail(id,e); }
                         })).show());
                 }
             } catch(Exception e){fail(id,e);}
         });
+    }
+
+    private void confirmPip(int id,String raw,boolean qr) throws Exception {
+        if(raw==null || raw.length()>16384)throw new IOException();
+        JSONObject pairing=new JSONObject(raw);
+        if(qr && !"daybloom-pip-v1".equals(pairing.optString("pairing")))throw new IOException();
+        pairing.getString("daybloom-pip-v1".equals(pairing.optString("pairing"))?"pin":"certificate");
+        pairing.getString("token");
+        String origin=PipCode.origin(pairing.getString("url"));
+        runOnUiThread(()->new AlertDialog.Builder(this)
+            .setTitle("Connect Pip?")
+            .setMessage("Your prompts, recent messages and task context will go to "+origin+
+                " and Codex when you chat. Only connect a server you recognize. Task sync stays separate.")
+            .setNegativeButton("Cancel",(dialog,which)->reply(id,null))
+            .setOnCancelListener(dialog->reply(id,null))
+            .setPositiveButton("Connect",(dialog,which)->app.network.execute(()->{
+                try { reply(id,app.connection.call("pip_connect",pairing)); }
+                catch(Exception e){fail(id,e);}
+            })).show());
     }
 }

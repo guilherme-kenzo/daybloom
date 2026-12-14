@@ -64,12 +64,16 @@ final class Connection {
         if(!token.matches("[!-~]{32,256}")) throw new IOException("Enter the full access token.");
         HttpsURLConnection http=(HttpsURLConnection)url.openConnection();
         try {
-            if(c.has("certificate")) {
+            if(action.equals("pair")) {
+                SSLContext tls=SSLContext.getInstance("TLS");
+                tls.init(null,new TrustManager[]{new PipCode.InvitationTrust(c.getString("pin"))},null);
+                http.setSSLSocketFactory(tls.getSocketFactory());
+            } else if(c.has("certificate")) {
                 // Pairing trusts only this certificate. HTTPS still checks the host SAN.
                 byte[] der=Base64.decode(c.getString("certificate"),Base64.DEFAULT);
                 KeyStore store=KeyStore.getInstance(KeyStore.getDefaultType());
                 store.load(null);
-                store.setCertificateEntry("mac",CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(der)));
+                store.setCertificateEntry("pip",CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(der)));
                 TrustManagerFactory factory=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
                 factory.init(store);
                 SSLContext tls=SSLContext.getInstance("TLS");
@@ -89,14 +93,18 @@ final class Connection {
             try(OutputStream out=http.getOutputStream()){ out.write(raw); }
             switch(http.getResponseCode()) {
                 case 200: try(InputStream in=http.getInputStream()){ return new JSONObject(readStream(in,LIMIT)); }
-                case 401: case 403: throw new IOException("Access denied. Check your pairing or token.");
-                case 409: throw new IOException("stale");
+                case 401: case 403: throw new IOException(action.equals("pair")?
+                    "This QR code expired or was already used. Generate a new one.":
+                    "Access denied. Check your pairing or token.");
+                case 409: throw new IOException(action.equals("ask")?"Pip stopped.":"stale");
                 case 412: throw new IOException("Server history changed. Sync stopped to protect your data.");
                 case 429: throw new IOException("Pip is busy. Try again shortly.");
-                default: throw new IOException("Server returned HTTP "+http.getResponseCode()+". Check the Mac and sync server.");
+                default: throw new IOException("Server returned HTTP "+http.getResponseCode()+
+                    ((c.has("certificate")||c.has("pin"))?". Check the Pip server and Codex login.":". Check the sync server."));
             }
         } catch(SocketTimeoutException | ConnectException | UnknownHostException | SSLException e) {
-            throw new IOException("Cannot reach the server. Check your connection and the HTTPS address.");
+            throw new IOException((c.has("certificate")||c.has("pin"))?"Cannot reach Pip. Check Tailscale and your server.":
+                "Cannot reach the server. Check your connection and the HTTPS address.");
         } finally { http.disconnect(); }
     }
 
@@ -106,17 +114,32 @@ final class Connection {
 
     Object call(String method,JSONObject args) throws Exception {
         File pip=app.file("pip.enc");
-        if(method.equals("pip_pairing")) return pip.exists();
+        if(method.equals("pip_server")) {
+            JSONObject saved=load(pip);
+            if(saved==null) return null;
+            return new JSONObject(saved,new String[]{"url","host"});
+        }
         if(method.equals("pip_disconnect")){
             synchronized(this){ if(pip.exists() && !pip.delete()) throw new IOException("Cannot unpair."); }
             return null;
         }
         if(method.equals("pip_connect")){
             JSONObject host=new JSONObject(args,new String[]{"url","token","certificate"});
+            if("daybloom-pip-v1".equals(args.optString("pairing"))) {
+                JSONObject paired=post(args,"pair",new JSONObject());
+                String certificate=paired.getString("certificate");
+                new PipCode.InvitationTrust(args.getString("pin")).verify(Base64.decode(certificate,Base64.DEFAULT));
+                host.put("certificate",certificate);
+                host.put("token",paired.getString("token"));
+            }
             host.getString("certificate");
-            post(host,"profile",new JSONObject()).getJSONObject("profile");
+            JSONObject result=post(host,"profile",new JSONObject());
+            result.getJSONObject("profile");
+            String name=result.optString("host","").trim();
+            if(name.length()<=64)host.put("host",name);
+            // Retain the previous working host until the replacement has authenticated.
             save(pip,host);
-            return true;
+            return new JSONObject(host,new String[]{"url","host"});
         }
         if(method.equals("sync_disconnect")) {
             synchronized(this){ if(config.exists() && !config.delete()) throw new IOException("Cannot disconnect."); }
@@ -140,7 +163,7 @@ final class Connection {
                 throw new IOException("The sync connection has changed.");
             return post(cfg,action,body);
         }
-        if(cfg==null || !cfg.has("certificate")) throw new IOException("Pair your Mac under Settings → Pip to chat.");
+        if(cfg==null || !cfg.has("certificate")) throw new IOException("Connect Pip under Settings → Pip to chat.");
         return switch(method) {
             case "pip_profile" -> post(cfg,"profile",new JSONObject());
             case "save_pip_profile" -> post(cfg,"preferences",args);

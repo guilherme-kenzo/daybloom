@@ -96,7 +96,7 @@ test('native bridge keeps pairing and sync separate, supports shortcuts and chat
   const calls: string[] = []
   await p.exposeFunction('mobileTest', (method: string) => {
     calls.push(method)
-    if (method === 'pip_pairing' || method === 'pair_pip') return true
+    if (method === 'pip_server') return { host: 'Test host', url: 'https://private.example' }
     if (method === 'pip_profile')
       return { profile: { enabled: true, shell: false }, available: ['email'] }
     if (method === 'pip_chat_index') return []
@@ -271,4 +271,58 @@ test('dictation appends to a draft, updates wait for consent and Android handles
   await expect(p.locator('.updates')).toContainText('Confirm in the Android installer')
   await tap(p, 'Check for updates')
   await expect(p.locator('.updates')).toContainText('up to date')
+})
+
+test('Pip connections can be tested or switched without losing the paired host or enabling sync', async ({
+  page: p,
+}) => {
+  const calls: string[] = []
+  await p.exposeFunction('recordPair', (method: string) => {
+    calls.push(method)
+  })
+  await p.addInitScript(() => {
+    const w = window as any
+    let connected = false
+    w.DaybloomNative = {
+      postMessage: async (raw: string) => {
+        const { method, id } = JSON.parse(raw)
+        await w.recordPair(method)
+        let error = '',
+          value: unknown = null
+        if (method === 'scan_pip') {
+          connected = true
+          value = { host: 'Home', url: 'https://pip.example' }
+        } else if (method === 'pair_pip') error = 'Wrong pairing file.'
+        else if (method === 'pip_disconnect') connected = false
+        else if (method === 'pip_profile') {
+          if (!connected) error = 'Connect Pip under Settings → Pip to chat.'
+          else
+            value = { profile: { enabled: true, shell: false, telegram: true }, available: ['telegram'] }
+        }
+        w.DaybloomNative.onmessage({ data: JSON.stringify({ id, value, error }) })
+      },
+    }
+  })
+  await p.goto('/')
+  await tap(p, 'More')
+  await tap(p, 'Settings')
+  const server = p.getByRole('region', { name: 'Pip server' })
+  await tap(p, 'Connect Pip')
+  await tap(p, 'Scan QR')
+  await expect(server).toContainText('Connected · pip.example')
+  await tap(p, 'Test connection')
+  await expect(server).toContainText('Server verified at')
+  await tap(p, 'Manage')
+  await tap(p, 'Choose file')
+  await expect(server).toContainText('Wrong pairing file')
+  await expect(server).toContainText('Pip · Home')
+  await fits(p)
+  await tap(p, 'Disconnect Pip')
+  await tap(p, 'Confirm disconnect')
+  await expect(server.getByRole('button', { name: 'Connect Pip' })).toBeVisible()
+  expect(
+    calls.some(
+      (m) => m === 'sync_disconnect' || m === 'sync_connect' || m === 'sync_request' || m === 'pair',
+    ),
+  ).toBe(false)
 })

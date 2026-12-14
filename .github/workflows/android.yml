@@ -7,7 +7,7 @@ on:
       - .github/workflows/android.yml
       - android/**
       - src/**
-      - src-tauri/src/mobile.rs
+      - pip-server/core/**
       - tests/mobile.spec.ts
       - tests/android/**
       - public/**

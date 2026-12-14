@@ -92,6 +92,8 @@ Use **Pause farm** to freeze the farm and the current spell of good weather, inc
 
 ## Ask Pip
 
+On Android, connect to a private [Pip server on Linux](pip-server/README.md) or [pair a Mac](android/README.md#connect-pip). Linux can serve the phone while the Mac is asleep. Use **More → Settings → Connect Pip** to scan a single-use QR or open a private pairing file. The Android app uses the host’s Codex login. Task sync works independently.
+
 Daybloom launches the locally installed Codex CLI with your ChatGPT login. Run `codex login status` to check that the CLI is signed in. Use `codex login` if necessary. Daybloom removes the OpenAI and Codex API key environment variables from the child process.
 
 Open **Ask Pip** with **⌘ J**. Chat about a project, compare options and ask follow-up questions. For example, ask “Give me two ways to prepare for the design review.” Then try “Add the second one for tomorrow.” Press **Enter** to send or **Shift + Enter** for a new line.
@@ -119,7 +121,7 @@ Daybloom uses a fresh, ephemeral Codex session for each request. It reads the th
 
 Codex receives task data including notes, project names, goals, recent messages and any results Pip reads. Disabling a source stops new reads. Start a new chat to leave earlier messages out of the next request. Pip receives up to 12 recent completed exchanges from the active conversation, along with any pending proposal. The shell, if enabled, can read files accessible to the Codex sandbox. Only use trusted server definitions.
 
-The app sends prompts over standard input and reads a structured response from its cache directory. The response file is removed after reading. There is no task server, local listening port or separate database process in the packaged app.
+The app sends prompts over standard input and reads a structured response from its cache directory. The response file is removed after reading. The packaged desktop app itself needs no local listening port or separate database. The optional mobile Pip service runs independently.
 
 ## Sync across computers
 
@@ -156,6 +158,7 @@ npm test
 npm run test:sync
 cargo test --locked --release --manifest-path sync-server/Cargo.toml
 cargo test --locked --release --manifest-path src-tauri/Cargo.toml
+cargo test --workspace --locked --manifest-path pip-server/Cargo.toml
 npx playwright install chromium webkit
 npm run test:ui
 npx tsx scripts/soak.ts
