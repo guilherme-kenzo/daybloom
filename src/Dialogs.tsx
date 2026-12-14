@@ -25,7 +25,7 @@ import { android } from './bridge'
 import { Reminders } from './Mobile'
 import { desktop, exportData, importData } from './storage'
 import { SyncSettings } from './SyncSettings'
-import { PipSettings } from './PipProfile'
+import { PhonePip, PipSettings } from './PipProfile'
 import type { SyncStatus } from './useSync'
 import { Picker, statusOptions, priorityOptions, projectOptions } from './Picker'
 import { ProjectBadge } from './Tasks'
@@ -533,7 +533,7 @@ export function Settings({
       </label>
       {android && <Reminders />}
       {desktop && <SyncSettings sync={sync} />}
-      {desktop && (!android || sync.connection?.pip) && <PipSettings />}
+      {android ? <PhonePip /> : desktop && <PipSettings />}
       <h3>Workspace</h3>
       <div className="row">
         <button className="subtle" onClick={backup}>

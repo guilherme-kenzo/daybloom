@@ -84,7 +84,7 @@ export function ProfileError({ access }: { access: Access }) {
         <button className="subtle" disabled={access.busy} onClick={access.retry}>
           Reload profile
         </button>
-        {!access.profile && (
+        {!android && !access.profile && (
           <button className="subtle" disabled={access.busy} onClick={access.reset}>
             Reset with tools off
           </button>
@@ -179,6 +179,55 @@ export function PipSettings() {
       </div>
       {expanded && <ProfileOptions access={access} />}
       <ProfileError access={access} />
+    </section>
+  )
+}
+
+export function PhonePip() {
+  const [paired, set] = useState(false)
+  const [error, report] = useState('')
+  const [busy, wait] = useState(false)
+  useEffect(() => {
+    void invoke<boolean>('pip_pairing')
+      .then(set)
+      .catch((e) => report(String(e)))
+  }, [])
+  async function change() {
+    report('')
+    wait(true)
+    try {
+      if (paired) {
+        await invoke('pip_disconnect')
+        set(false)
+      } else set(!!(await invoke('pair_pip')))
+    } catch (e) {
+      report(String(e))
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <section className="phone-pip">
+      <div className="setting-row">
+        <Plug size={20} />
+        <span>
+          Pip
+          <small>
+            {paired
+              ? 'Paired over Tailscale. Your Mac runs Codex.'
+              : 'Choose phone.daybloom with Tailscale connected. Only chat needs your Mac.'}
+          </small>
+        </span>
+        <button className="subtle" disabled={busy} onClick={change}>
+          {busy ? 'Connecting…' : paired ? 'Unpair' : 'Pair Mac'}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {paired && <PipSettings />}
     </section>
   )
 }

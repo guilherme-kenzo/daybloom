@@ -5,7 +5,7 @@ import type { Data } from './model'
 import { desktop, persist } from './storage'
 import { synchronize, type Checkpoint } from './sync'
 
-type Connection = { url: string; server: string; pip?: boolean }
+type Connection = { url: string; server: string }
 type Status = {
   connection: Connection | null
   busy: boolean

@@ -1,0 +1,61 @@
+name: Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &inputs
+      - .github/workflows/android.yml
+      - android/**
+      - src/**
+      - src-tauri/src/mobile.rs
+      - tests/mobile.spec.ts
+      - tests/android/**
+      - public/**
+      - index.html
+      - package*.json
+      - vite.config.ts
+  pull_request:
+    paths: *inputs
+
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Prepare Android tools
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test clients and sync
+        run: |
+          npm test
+          npm run test:sync
+          node --import tsx --test tests/android/*.test.ts
+          npx playwright install --with-deps chromium
+          npx playwright test tests/mobile.spec.ts --project chromium
+      - name: Compile, lint and check APKs
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon assembleDebug assembleRelease lintRelease
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/outputs/apk/debug/Daybloom-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 build/outputs/apk/release/Daybloom-release-unsigned.apk
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: daybloom-android
+          path: android/build/outputs/apk/**/*.apk
+          retention-days: 14
+          if-no-files-found: error

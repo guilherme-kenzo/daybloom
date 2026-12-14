@@ -15,7 +15,7 @@ import java.io.*;
 import java.util.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends androidx.activity.ComponentActivity {
     private static final String ORIGIN="https://appassets.androidplatform.net";
     private Daybloom app;
     private WebView web;
@@ -52,8 +52,9 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(web);
-        if(Build.VERSION.SDK_INT>=33)
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::goBack);
+        getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() { goBack(); }
+        });
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -109,7 +110,7 @@ public final class MainActivity extends Activity {
         if(shortcut!=null && !Intent.ACTION_MAIN.equals(shortcut)) send("event","shortcut",shortcut,null);
         shortcut=null;
     }
-    @Override public void onBackPressed(){ goBack(); }
+
     private void goBack(){
         if(ready) send("event","back",null,null);
         else moveTaskToBack(true);
@@ -161,17 +162,17 @@ public final class MainActivity extends Activity {
                 case "reminders": reply(id,Today.enabled(this)); break;
                 case "reminders_set":
                     boolean on=args.getBoolean("on");
-                    if(on && Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0){
+                    if(on && Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
                         permissionId=id;
                         requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);
                     } else reminders(id,on);
                     break;
-                case "import_workspace": case "pair": case "export_workspace":
+                case "import_workspace": case "pair": case "pair_pip": case "export_workspace":
                     document(id,method,args.optString("data",null)); break;
                 case "sync_backups": recovery(id); break;
                 default:
                     if(method.startsWith("radio_")) { radio(id,method,args); return; }
-                    boolean remote=method.startsWith("sync_") || method.endsWith("_agent") || method.endsWith("pip_profile");
+                    boolean remote=method.startsWith("sync_") || method.endsWith("_agent") || method.endsWith("pip_profile") || method.equals("pip_pairing") || method.equals("pip_disconnect");
                     (remote?app.network:app.disk).execute(()->{
                         try { reply(id,remote?app.connection.call(method,args):app.local(method,args)); }
                         catch(Exception e){fail(id,e);}
@@ -186,7 +187,8 @@ public final class MainActivity extends Activity {
         reply(id,Today.enabled(this));
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] result){
-        if(code==42) reminders(permissionId,result.length>0 && result[0]==0);
+        super.onRequestPermissionsResult(code,permissions,result);
+        if(code==42) reminders(permissionId,result.length>0 && result[0]==android.content.pm.PackageManager.PERMISSION_GRANTED);
     }
 
     private void recovery(int id) throws Exception {
@@ -210,11 +212,13 @@ public final class MainActivity extends Activity {
         Intent intent=new Intent(output!=null?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType(output!=null?"application/json":"*/*");
         if(output!=null) intent.putExtra(Intent.EXTRA_TITLE,"daybloom-backup.json");
-        try { startActivityForResult(intent,pair?31:32); }
+        try { startActivityForResult(intent,pair?31:method.equals("pair_pip")?33:32); }
         catch(Exception e){documentId=0;fail(id,e);}
     }
 
     @Override public void onActivityResult(int code,int result,Intent intent){
+        super.onActivityResult(code,result,intent);
+        if(code!=31 && code!=32 && code!=33)return;
         int id=documentId;
         String output=export;
         documentId=0; export=null;
@@ -228,13 +232,24 @@ public final class MainActivity extends Activity {
                     reply(id,true);
                 } else {
                     String raw;
-                    try(InputStream in=getContentResolver().openInputStream(uri)){raw=Connection.readStream(in,code==31?16384:32*1024*1024);}
-                    if(code==31){
-                        JSONObject pairing=new JSONObject(raw);
-                        pairing.getString("certificate");
-                        pairing.getString("server");
-                        reply(id,app.connection.call("sync_connect",pairing));
-                    } else reply(id,raw);
+                    try(InputStream in=getContentResolver().openInputStream(uri)){raw=Connection.readStream(in,code!=32?16384:32*1024*1024);}
+                    if(code==32) { reply(id,raw); return; }
+                    JSONObject pairing=new JSONObject(raw);
+                    boolean pip=code==33;
+                    pairing.getString(pip?"certificate":"server");
+                    java.net.URI address=new java.net.URI(pairing.getString("url"));
+                    if(!"https".equals(address.getScheme()) || address.getHost()==null || address.getUserInfo()!=null)
+                        throw new IOException("Invalid HTTPS pairing file.");
+                    String origin=address.getHost()+(address.getPort()<0?"":":"+address.getPort());
+                    runOnUiThread(()->new AlertDialog.Builder(this)
+                        .setTitle(pip?"Pair Pip with your Mac?":"Merge this workspace?")
+                        .setMessage((pip?"Pip will send your prompts and task context to ":"Tasks, goals, projects and farm progress will sync with ")+origin+". Only continue if you recognize this address.")
+                        .setNegativeButton("Cancel",(dialog,which)->reply(id,null))
+                        .setOnCancelListener(dialog->reply(id,null))
+                        .setPositiveButton(pip?"Pair":"Connect and merge",(dialog,which)->app.network.execute(()->{
+                            try{ reply(id,app.connection.call(pip?"pip_connect":"sync_connect",pairing)); }
+                            catch(Exception e){ fail(id,e); }
+                        })).show());
                 }
             } catch(Exception e){fail(id,e);}
         });

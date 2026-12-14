@@ -1,12 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod agent;
 mod chats;
+mod mobile;
 mod pip;
 mod storage;
 mod sync;
 use tauri::Manager;
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--mobile-pip") {
+        std::process::exit(mobile::serve());
+    }
     if let Some(status) = pip::launch_server() {
         std::process::exit(status);
     }

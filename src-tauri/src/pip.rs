@@ -98,7 +98,7 @@ impl Profile {
     }
 }
 
-fn read(dir: &Path) -> Result<Profile, String> {
+pub(crate) fn read(dir: &Path) -> Result<Profile, String> {
     match fs::read(dir.join(FILE)) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| {
             "Pip’s saved profile is damaged. Choose new settings to replace it.".into()
@@ -112,7 +112,7 @@ pub fn current(app: &AppHandle) -> Result<Profile, String> {
     read(&storage::directory(app)?)
 }
 
-fn write(dir: &Path, profile: Profile) -> Result<(), String> {
+pub(crate) fn write(dir: &Path, profile: Profile) -> Result<(), String> {
     storage::atomic_write(
         &dir.join(FILE),
         &serde_json::to_vec_pretty(&profile).map_err(|e| e.to_string())?,
@@ -191,7 +191,7 @@ pub struct Settings {
     warning: Option<String>,
 }
 
-fn settings(profile: Profile) -> Settings {
+pub(crate) fn settings(profile: Profile) -> Settings {
     let mut available = vec![];
     let warning = match config() {
         Ok(cfg) => {

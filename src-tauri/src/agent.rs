@@ -34,7 +34,7 @@ Have a natural conversation. You can brainstorm, explain, prioritize, or just ta
 Daybloom adds new tasks immediately after validating your reply and shows their details. Never ask the user to apply or approve a creation. Updates, deletions and daily goal changes still require review, so describe them as pending. For corrections to a task you just created, use its existing ID from the current workspace. Never recreate a task from a previous turn unless requested.
 Use kind=create for new tasks, update or delete with the exact existing id, and goal with date and title for a daily goal. Use null for every irrelevant or unchanged field. Provide each task just once. Never make up IDs. For project, use an existing project NAME, or empty string to clear it. Dates are local YYYY-MM-DD, times HH:mm. Empty string clears date or time. New tasks default to today, priority 0, status todo. Priorities 0 none 1 low 2 medium 3 high. Keep titles short. If asked to plan a day, use the scheduled tasks and overdue work. Answer succinctly in plain text."#;
 
-fn run(root: PathBuf, context: String, profile: Profile) -> Result<String, String> {
+pub(crate) fn run(root: PathBuf, context: String, profile: Profile) -> Result<String, String> {
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     fs::write(root.join("plan.json"), include_str!("plan.json")).map_err(|e| e.to_string())?;
     let reply = root.join("response.json");

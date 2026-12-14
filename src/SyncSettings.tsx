@@ -63,11 +63,11 @@ export function SyncSettings({ sync }: { sync: SyncStatus }) {
                     disabled={busy}
                     onClick={() => void sync.connect('', '', true)}
                   >
-                    Pair Mac & merge workspace
+                    Import sync settings
                   </button>
                   <small>
-                    With Tailscale connected, choose the private Daybloom pairing file from your Mac to
-                    enable sync and Pip. For sync alone, enter a server below.
+                    Choose your private sync file, or enter the HTTPS address and token below. Sync
+                    connects directly to your server.
                   </small>
                 </>
               )}

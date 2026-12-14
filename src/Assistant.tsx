@@ -69,7 +69,7 @@ export function Assistant({
     setEditing(working)
   }, [working, setEditing])
   useLayoutEffect(() => {
-    if (!locked && !customize) input.current?.focus()
+    if (!locked && !customize && !touchLayout()) input.current?.focus()
   }, [locked, customize, chat.id, compact])
   useLayoutEffect(() => {
     const el = input.current

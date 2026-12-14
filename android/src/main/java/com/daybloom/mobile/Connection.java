@@ -18,7 +18,7 @@ final class Connection {
     private final Daybloom app;
     private final File config;
     private static final String KEY="daybloom.connection.v1";
-    Connection(Daybloom app) { this.app=app; config=app.file("device.enc"); }
+    Connection(Daybloom app) { this.app=app; config=app.file("sync.enc"); }
 
     private SecretKey key() throws Exception {
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");
@@ -30,14 +30,14 @@ final class Connection {
         return gen.generateKey();
     }
 
-    private synchronized void save(JSONObject data) throws Exception {
+    private synchronized void save(File config,JSONObject data) throws Exception {
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE,key());
         byte[] encrypted=cipher.doFinal(data.toString().getBytes(UTF_8));
         Daybloom.write(config,Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+"."+Base64.encodeToString(encrypted,Base64.NO_WRAP));
     }
 
-    private synchronized JSONObject load() throws Exception {
+    private synchronized JSONObject load(File config) throws Exception {
         if(!config.exists()) return null;
         String[] parts=Daybloom.read(config).split("\\.");
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
@@ -96,15 +96,28 @@ final class Connection {
                 default: throw new IOException("Server returned HTTP "+http.getResponseCode()+". Check the Mac and sync server.");
             }
         } catch(SocketTimeoutException | ConnectException | UnknownHostException | SSLException e) {
-            throw new IOException("Cannot reach the server. Check the network, certificate and Tailscale.");
+            throw new IOException("Cannot reach the server. Check your connection and the HTTPS address.");
         } finally { http.disconnect(); }
     }
 
     private static JSONObject info(JSONObject cfg) throws Exception {
-        return new JSONObject(cfg,new String[]{"url","server"}).put("pip",cfg.has("certificate"));
+        return new JSONObject(cfg,new String[]{"url","server"});
     }
 
     Object call(String method,JSONObject args) throws Exception {
+        File pip=app.file("pip.enc");
+        if(method.equals("pip_pairing")) return pip.exists();
+        if(method.equals("pip_disconnect")){
+            synchronized(this){ if(pip.exists() && !pip.delete()) throw new IOException("Cannot unpair."); }
+            return null;
+        }
+        if(method.equals("pip_connect")){
+            JSONObject host=new JSONObject(args,new String[]{"url","token","certificate"});
+            host.getString("certificate");
+            post(host,"profile",new JSONObject()).getJSONObject("profile");
+            save(pip,host);
+            return true;
+        }
         if(method.equals("sync_disconnect")) {
             synchronized(this){ if(config.exists() && !config.delete()) throw new IOException("Cannot disconnect."); }
             return null;
@@ -112,13 +125,13 @@ final class Connection {
         if(method.equals("sync_connect")) {
             JSONObject cfg=new JSONObject().put("url",args.getString("url").trim().replaceAll("/+$",""))
                     .put("token",args.getString("token").trim());
-            if(args.has("certificate")) cfg.put("certificate",args.getString("certificate"));
+
             String server=UUID.fromString(post(cfg,"read",new JSONObject()).getString("server")).toString();
             if(args.has("server") && !server.equals(args.getString("server"))) throw new IOException("Unexpected server identity.");
-            save(cfg.put("server",server));
+            save(config,cfg.put("server",server));
             return info(cfg);
         }
-        JSONObject cfg=load();
+        JSONObject cfg=load(method.startsWith("sync_")?config:pip);
         if(method.equals("sync_settings")) return cfg==null?null:info(cfg);
         if(method.equals("sync_request")){
             String action=args.getString("action");
@@ -127,7 +140,7 @@ final class Connection {
                 throw new IOException("The sync connection has changed.");
             return post(cfg,action,body);
         }
-        if(cfg==null || !cfg.has("certificate")) throw new IOException("Pair your Mac in Settings to talk to Pip.");
+        if(cfg==null || !cfg.has("certificate")) throw new IOException("Pair your Mac under Settings → Pip to chat.");
         return switch(method) {
             case "pip_profile" -> post(cfg,"profile",new JSONObject());
             case "save_pip_profile" -> post(cfg,"preferences",args);
