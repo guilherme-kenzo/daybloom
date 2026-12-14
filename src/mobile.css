@@ -168,6 +168,10 @@ html.mobile {
     gap: 6px;
   }
   & .farm .glass {
+    /* Avoid repeatedly blurring animated pixels on the compositor. */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #20192ee8;
     font-size: 12px;
     height: 36px;
     padding: 0 8px;

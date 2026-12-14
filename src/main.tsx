@@ -455,6 +455,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
               hide(true)
             }}
             full={mobile ? immersive : undefined}
+            covered={mobile && (drawer || !!panel)}
             expand={() => expand(!immersive)}
             radio={() => showDrawer(true)}
             pause={() => patch({ farm: { ...advance(farm, Date.now()), paused: !farm.paused } })}

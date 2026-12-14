@@ -148,13 +148,25 @@ type Props = {
   expand: () => void
   radio: () => void
   full?: boolean
+  covered: boolean
   collapse: () => void
   pause: () => void
   journal: () => void
   atlas: () => void
   bloom: number
 }
-export function FarmView({ data, full, expand, radio, collapse, pause, journal, atlas, bloom }: Props) {
+export function FarmView({
+  data,
+  covered,
+  full,
+  expand,
+  radio,
+  collapse,
+  pause,
+  journal,
+  atlas,
+  bloom,
+}: Props) {
   const { farm } = data
   const view = useMemo(() => new View(farm), [farm])
   const w = farm.world
@@ -174,7 +186,13 @@ export function FarmView({ data, full, expand, radio, collapse, pause, journal, 
           : Sun
   return (
     <section className="farm" aria-label="Farm">
-      <Valley step={step} place={place} view={view} scene={data.scene} motion={data.motion} />
+      <Valley
+        step={step}
+        place={place}
+        view={view}
+        scene={data.scene}
+        motion={data.motion && !covered}
+      />
       <div className="hud top-left">
         <button
           className="glass level"
