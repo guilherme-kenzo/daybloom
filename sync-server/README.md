@@ -19,7 +19,7 @@ The health check returns HTTP 204. Store the token in your password manager. The
 
 ### Connect each computer
 
-1. Use an HTTPS origin for each desktop and Android device. [Tailscale Funnel](ops/README.md#https-on-a-shared-ipv4-address) gives a NAT VPS an HTTPS endpoint without requiring a client VPN or custom domain.
+1. Use the same HTTPS origin on desktop and Android. [Use your own domain with Caddy](ops/README.md#https-on-your-own-domain) on a VPS with TCP passthrough, or use [Tailscale Funnel](ops/README.md#alternative-https-on-a-shared-ipv4-address) if you have no domain.
 2. For always-on access, you can instead serve HTTPS at your own hostname through a reverse proxy to `127.0.0.1:4747`. Forward the Authorization header, allow a 9 MiB request body, and disable caching. For example, a Caddy site can use the configuration below. Use the HTTPS site URL in Daybloom.
 3. Open **Settings → Sync across computers → Set up** in the desktop app. Enter the base URL and token, then choose **Connect & merge**. Start with the computer containing your main farm. Wait for **Synced at** before adding the next computer. Each new device brings its existing work into the shared workspace.
 4. Use **Settings → Manage → Sync now** before switching computers if you want the latest farm position immediately. **Disconnect** removes the saved token and leaves the workspace and its last common version on this device. Reconnecting to the same server can still reconcile offline changes.

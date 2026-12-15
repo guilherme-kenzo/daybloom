@@ -8,6 +8,19 @@ Use [Caddyfile](Caddyfile) with Caddy 2.11 or later when the provider can forwar
 
 Point only the chosen DNS name at the TCP entry point. The entry point must forward the original TLS handshake, including [TLS-ALPN-01](https://letsencrypt.org/docs/challenge-types/#tls-alpn-01) for certificate issuance and renewal. An HTTP reverse proxy that terminates TLS upstream or a public high port alone will not work with this configuration. If TCP 443 is unavailable, use [DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge) with narrowly scoped DNS credentials and a dedicated public port instead.
 
+If the TCP load balancer prepends a PROXY v2 header, create `listeners/proxy.caddy` next to the Caddyfile. Replace the documentation range below with the *internal* source range supplied by your provider. Omit this file for direct TCP. The listener must parse the header before TLS. Keep the public port at 443 and the Caddy global `https_port` equal to the actual guest listener so certificate validation uses that same socket.
+
+```caddyfile
+listener_wrappers {
+    proxy_protocol {
+        timeout 3s
+        allow 192.0.2.0/24
+        fallback_policy reject
+    }
+    tls
+}
+```
+
 Check that only GET/HEAD on `/healthz` and POST on `/v1/read` and `/v1/write` reach the service. Never forward Pip, the Caddy admin API or the database. Configure the load balancer to probe TCP or `/healthz`, since the root returns 404.
 
 ## Alternative HTTPS on a shared IPv4 address
