@@ -1,0 +1,32 @@
+# TCP passthrough behind a trusted PROXY-v2 load balancer. Replace all example
+# addresses and the SNI name. Do not put the host's TLS key on this machine.
+global
+    user haproxy
+    group haproxy
+    maxconn 64
+    nbthread 1
+
+defaults
+    mode tcp
+    timeout connect 5s
+    timeout client 210s
+    timeout server 210s
+    timeout client-fin 5s
+    timeout server-fin 5s
+    timeout queue 3s
+    retries 1
+
+frontend pip_in
+    bind 192.0.2.2:8444
+    tcp-request connection reject unless { src 198.51.100.0/24 }
+    tcp-request connection expect-proxy layer4
+    stick-table type ipv6 size 4k expire 2m store conn_cur,conn_rate(10s)
+    tcp-request session track-sc0 src
+    tcp-request session reject if { sc0_conn_cur gt 10 } or { sc0_conn_rate gt 40 }
+    tcp-request inspect-delay 5s
+    tcp-request content accept if { req.ssl_hello_type 1 } { req.ssl_sni -i pip.example.org }
+    tcp-request content reject
+    default_backend pip_host
+
+backend pip_host
+    server pip 100.64.0.2:4750 maxconn 32

@@ -33,3 +33,4 @@ invite.json
 server.env
 adapters.toml
 tls.crt
+relay.json

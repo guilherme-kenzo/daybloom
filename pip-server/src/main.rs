@@ -1,7 +1,8 @@
-//! Private, mobile-only HTTPS endpoint. No workspace or general CLI endpoint.
+//! Pinned mobile HTTPS. Both modes listen only on a private tailnet address.
+mod devices;
 use axum::{
     body::to_bytes,
-    extract::{Path as Route, Request, State},
+    extract::{ConnectInfo, Path as Route, Request, State},
     http::{header, HeaderMap, StatusCode as Status},
     response::{IntoResponse, Response},
     routing::post,
@@ -15,7 +16,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     env, fs, io,
-    net::SocketAddr,
+    net::{Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
     process::Stdio,
     sync::Arc,
@@ -45,22 +46,50 @@ fn root() -> PathBuf {
     env::var_os("DAYBLOOM_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
+            let dir = if env::args()
+                .next()
+                .as_deref()
+                .and_then(|v| Path::new(v).file_name())
+                .is_some_and(|n| n == "daybloom-pip-relay")
+            {
+                "daybloom-pip-relay"
+            } else {
+                "daybloom-pip"
+            };
             PathBuf::from(env::var_os("HOME").expect("HOME required"))
-                .join(".local/share/daybloom-pip")
+                .join(".local/share")
+                .join(dir)
         })
 }
-fn address(url: &str) -> ResultAny<SocketAddr> {
-    let address: SocketAddr = url
-        .strip_prefix("https://")
-        .ok_or("HTTPS required")?
-        .parse()?;
-    if let std::net::IpAddr::V4(ip) = address.ip() {
-        let [a, b, _, _] = ip.octets();
-        if a == 100 && (64..=127).contains(&b) && address.port() == 4749 {
-            return Ok(address);
-        }
+fn private_ip(s: &str) -> ResultAny<Ipv4Addr> {
+    let ip: Ipv4Addr = s.parse()?;
+    let [a, b, _, _] = ip.octets();
+    if a != 100 || !(64..=127).contains(&b) {
+        return Err("Expected a private Tailscale IPv4 address".into());
     }
-    Err("Use the host's private Tailscale IPv4 address on port 4749".into())
+    Ok(ip)
+}
+fn address(url: &str) -> ResultAny<SocketAddr> {
+    let host = url
+        .strip_prefix("https://")
+        .and_then(|v| v.strip_suffix(":4749"))
+        .ok_or("Private HTTPS required")?;
+    Ok((private_ip(host)?, 4749).into())
+}
+fn listener(cfg: &Value) -> ResultAny<SocketAddr> {
+    let url = cfg["url"].as_str().ok_or("Missing URL")?;
+    if cfg["relay"] != true {
+        return address(url);
+    }
+    if !url.strip_prefix("https://").is_some_and(devices::valid_dns) || cfg.get("token").is_some() {
+        return Err("Invalid relay identity".into());
+    }
+    let listen = private_ip(cfg["listen"].as_str().ok_or("Missing private listener")?)?;
+    let proxy = private_ip(cfg["proxy"].as_str().ok_or("Missing private relay")?)?;
+    if listen == proxy {
+        return Err("The relay must be a different host".into());
+    }
+    Ok((listen, 4750).into())
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -150,21 +179,33 @@ async fn worker(host: &Host, args: Value) -> Result<Value, Status> {
     }
 }
 async fn dispatch(host: &Host, action: &str, req: Request) -> Result<Value, Status> {
+    let relay = host.credentials["relay"] == true;
     if action == "pair" {
         redeem(&host.root, req.headers(), now())?;
-        return Ok(
-            json!({"token":host.credentials["token"],"certificate":host.credentials["certificate"]}),
-        );
+        let token = if relay {
+            devices::issue(&host.root).map_err(|_| FAILED)?
+        } else {
+            host.credentials["token"]
+                .as_str()
+                .ok_or(FAILED)?
+                .to_string()
+        };
+        return Ok(json!({"token":token,"certificate":host.credentials["certificate"]}));
     }
     if !matches!(action, "profile" | "preferences" | "ask" | "cancel") {
         return Err(Status::NOT_FOUND);
     }
-    if !authorized(
+    let device = if relay {
+        let id = devices::authenticate(&host.root, req.headers()).ok_or(DENIED)?;
+        Some(id)
+    } else if authorized(
         req.headers(),
         host.credentials["token"].as_str().ok_or(DENIED)?,
     ) {
+        None
+    } else {
         return Err(DENIED);
-    }
+    };
     if action == "cancel" {
         let _ = host.stop.send(());
         return Ok(json!({}));
@@ -194,13 +235,23 @@ async fn dispatch(host: &Host, action: &str, req: Request) -> Result<Value, Stat
     info["host"] =
         json!(env::var("DAYBLOOM_PIP_NAME").unwrap_or_else(|_| "Pip server".to_string()));
     info["version"] = json!(env!("CARGO_PKG_VERSION"));
+    if let Some(id) = device {
+        info["device"] = json!(id);
+    }
     Ok(info)
 }
 async fn api(
     State(host): State<Arc<Host>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Route(action): Route<String>,
     req: Request,
 ) -> Response {
+    if host.credentials["relay"] == true {
+        let ip = peer.ip().to_string();
+        if host.credentials["proxy"] != ip && host.credentials["listen"] != ip {
+            return DENIED.into_response();
+        }
+    }
     let (status, body) = match dispatch(&host, &action, req).await {
         Ok(value) => (Status::OK, value),
         Err(status) => (status, json!({})),
@@ -231,9 +282,26 @@ fn main() -> ResultAny<()> {
         return Ok(());
     }
     let root = root();
-    let cfg: Value = serde_json::from_slice(&fs::read(root.join("phone.daybloom"))?)?;
-    let addr = address(cfg["url"].as_str().ok_or("Missing URL")?)?;
+    let relay = root.join("relay.json").try_exists()?;
+    let cfg: Value = serde_json::from_slice(&fs::read(root.join(if relay {
+        "relay.json"
+    } else {
+        "phone.daybloom"
+    }))?)?;
+    if relay != (cfg["relay"] == true) {
+        return Err("Inconsistent Pip identity".into());
+    }
+    let addr = listener(&cfg)?;
     match mode.as_str() {
+        "devices" if relay => devices::list(&root),
+        "revoke" if relay => {
+            let id = env::args()
+                .nth(2)
+                .ok_or("Pass the device ID from daybloom-pip devices")?;
+            devices::revoke(&root, &id)?;
+            println!("Device revoked.");
+            Ok(())
+        }
         "qr" | "qr-svg" | "qr-png" => {
             let ticket = invite(&root, cfg)?;
             let code = QrCode::with_error_correction_level(
@@ -282,7 +350,10 @@ fn main() -> ResultAny<()> {
             .enable_all()
             .build()?
             .block_on(serve(root, addr, cfg)),
-        _ => Err("Usage: daybloom-pip [serve | qr | qr-svg | qr-png | --version]".into()),
+        _ => Err(
+            "Usage: daybloom-pip [serve | qr | qr-svg | qr-png | devices | revoke ID | --version]"
+                .into(),
+        ),
     }
 }
 async fn serve(root: PathBuf, addr: SocketAddr, cfg: Value) -> ResultAny<()> {
@@ -300,7 +371,7 @@ async fn serve(root: PathBuf, addr: SocketAddr, cfg: Value) -> ResultAny<()> {
         .route("/v1/{action}", post(api))
         .with_state(Arc::new(host));
     axum_server::bind_rustls(addr, tls)
-        .serve(app.into_make_service())
+        .serve(app.into_make_service_with_connect_info::<SocketAddr>())
         .await?;
     Ok(())
 }
@@ -322,12 +393,36 @@ mod tests {
     }
     #[test]
     fn private_listener_only() {
+        let relay = json!({"relay":true,"listen":"100.65.0.2","proxy":"100.65.0.3","url":"https://pip.example.org"});
+        assert_eq!(listener(&relay).unwrap().to_string(), "100.65.0.2:4750");
+        for (field, value) in [
+            ("listen", "0.0.0.0"),
+            ("listen", "127.0.0.1"),
+            ("proxy", "10.0.0.1"),
+            ("proxy", "100.65.0.2"),
+            ("url", "http://pip.example.org"),
+            ("url", "https://pip.example.org/"),
+            ("url", "https://127.0.0.1"),
+            ("url", "https://user@pip.example.org"),
+            ("token", "shared"),
+        ] {
+            let mut invalid = relay.clone();
+            invalid[field] = json!(value);
+            assert!(listener(&invalid).is_err());
+        }
         assert!(address("https://100.64.0.1:4749").is_ok());
         assert!(address("https://100.127.255.254:4749").is_ok());
         for url in [
             "https://0.0.0.0:4749",
             "https://100.128.1.2:4749",
             "https://example.org:4749",
+            "https://user@pip.example.org",
+            "https://example.org/",
+            "https://127.0.0.1",
+            "https://localhost",
+            "https://pip.local",
+            "https://pip..org",
+            "https://-pip.example.org",
             "http://100.65.0.1:4749",
             "https://100.66.0.1:443",
         ] {
@@ -365,6 +460,44 @@ mod tests {
         assert!(redeem(&dir, &auth, start + 299).is_ok());
         assert_eq!(redeem(&dir, &auth, start + 299), Err(DENIED));
         fs::remove_dir(dir).unwrap();
+    }
+    #[tokio::test]
+    async fn relay_devices_are_independently_revocable() {
+        let root = env::temp_dir().join(Uuid::new_v4().to_string());
+        fs::create_dir(&root).unwrap();
+        let cfg = json!({"relay":true,"certificate":"ZHVtbXk=","url":"https://pip.example.org"});
+        let host = Host {
+            root: root.clone(),
+            credentials: cfg.clone(),
+            slot: Semaphore::new(1),
+            stop: watch::channel(()).0,
+        };
+        let req = |value: &Value| {
+            let mut req = Request::new(Body::from("{}"));
+            *req.headers_mut() = headers(value["token"].as_str().unwrap());
+            req
+        };
+        let mut paired = Vec::new();
+        for _ in 0..2 {
+            let qr = invite(&root, cfg.clone()).unwrap();
+            let phone = dispatch(&host, "pair", req(&qr)).await.unwrap();
+            assert_eq!(dispatch(&host, "pair", req(&qr)).await, Err(DENIED));
+            assert_eq!(dispatch(&host, "profile", req(&qr)).await, Err(DENIED));
+            let info = dispatch(&host, "profile", req(&phone)).await.unwrap();
+            assert!(info["token"].is_null());
+            paired.push((phone, info["device"].as_str().unwrap().to_string()));
+        }
+        assert_ne!(paired[0].1, paired[1].1);
+        assert!(devices::revoke(&root, "../phone.daybloom").is_err());
+        devices::revoke(&root, &paired[0].1).unwrap();
+        for action in ["ask", "profile", "preferences", "cancel"] {
+            assert_eq!(
+                dispatch(&host, action, req(&paired[0].0)).await,
+                Err(DENIED)
+            );
+        }
+        assert!(dispatch(&host, "profile", req(&paired[1].0)).await.is_ok());
+        fs::remove_dir_all(root).unwrap();
     }
     #[tokio::test]
     async fn pairing_and_privilege_boundaries() {

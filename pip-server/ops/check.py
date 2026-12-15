@@ -1,15 +1,32 @@
 """Exercise the same pinned HTTPS profile exchange Android uses. Never log secrets."""
 import argparse
+import atexit
 import base64
+import hashlib
 import http.client
 import json
 import os
 from pathlib import Path
+import secrets
+import socket
 import ssl
 import time
 from urllib.parse import urlsplit
 
-def load():
+def load(relay=False):
+    if relay:
+        root=Path.home()/'.local/share/daybloom-pip-relay'
+        cfg=json.loads((root/'relay.json').read_bytes())
+        # Exercise the device registry without consuming an outstanding QR.
+        # The credential lives only for this diagnostic process.
+        cfg['token']=secrets.token_hex(32)
+        digest=hashlib.sha256(cfg['token'].encode()).hexdigest()
+        path=root/'devices'/digest[:16]
+        path.parent.mkdir(mode=0o700,exist_ok=True)
+        with path.open('x') as f:
+            atexit.register(path.unlink,missing_ok=True)
+            f.write(f'{digest} {int(time.time())}')
+        return cfg
     default = Path.home()/'.local/share/daybloom-pip/phone.daybloom'
     return json.loads(Path(os.environ.get('PIP_FILE', default)).read_bytes())
 
@@ -21,7 +38,12 @@ def request(cfg, action, payload, token=None, status=200):
     client = http.client.HTTPSConnection(dest.hostname, dest.port, context=ctx,
                                          timeout=195 if action=='ask' else 6)
     try:
-        client.connect()
+        if cfg.get('relay') and not cfg.get('public'):
+            raw=socket.create_connection((cfg['listen'],4750),timeout=client.timeout)
+            client.sock=ctx.wrap_socket(raw,server_hostname=dest.hostname)
+            client.auto_open=False
+        else:
+            client.connect()
         if client.sock.getpeercert(binary_form=True) != der:
             raise ValueError('Wrong certificate')
         client.request('POST', '/v1/'+action, json.dumps(payload),
@@ -37,8 +59,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--wait', action='store_true')
     parser.add_argument('--live', action='store_true', help='Use Codex with a synthetic prompt')
+    parser.add_argument('--relay', action='store_true', help='Check the dedicated relay instance on the host')
+    parser.add_argument('--public', action='store_true', help='Test via public DNS with --relay')
     args = parser.parse_args()
-    cfg = load()
+    os.umask(0o077)
+    cfg = load(args.relay)
+    cfg['public']=args.public
     for i in range(30):
         try:
             info = request(cfg,'profile',{})
