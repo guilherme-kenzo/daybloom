@@ -9,8 +9,12 @@ android {
         applicationId 'com.daybloom.mobile'
         minSdk 28
         targetSdk 36
-        versionCode 1000
-        versionName '0.10.0'
+        versionCode 1001
+        versionName '0.10.1'
+        if (project.hasProperty('relayProbe')) {
+            applicationIdSuffix '.relaycheck'
+            testInstrumentationRunner 'com.daybloom.mobile.RelayProbe'
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

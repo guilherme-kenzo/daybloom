@@ -291,7 +291,7 @@ test('Pip connections can be tested or switched without losing the paired host o
           value: unknown = null
         if (method === 'scan_pip') {
           connected = true
-          value = { host: 'Home', url: 'https://pip.example' }
+          value = { host: 'Home', url: 'https://pip.example', device: 'abcdef0123456789' }
         } else if (method === 'pair_pip') error = 'Wrong pairing file.'
         else if (method === 'pip_disconnect') connected = false
         else if (method === 'pip_profile') {
@@ -308,11 +308,13 @@ test('Pip connections can be tested or switched without losing the paired host o
   await tap(p, 'Settings')
   const server = p.getByRole('region', { name: 'Pip server' })
   await tap(p, 'Connect Pip')
+  await expect(server).toContainText('without a VPN')
   await tap(p, 'Scan QR')
   await expect(server).toContainText('Connected · pip.example')
   await tap(p, 'Test connection')
   await expect(server).toContainText('Server verified at')
   await tap(p, 'Manage')
+  await expect(server).toContainText('Device ID · abcdef0123456789')
   await tap(p, 'Choose file')
   await expect(server).toContainText('Wrong pairing file')
   await expect(server).toContainText('Pip · Home')

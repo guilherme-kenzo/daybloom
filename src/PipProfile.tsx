@@ -199,7 +199,7 @@ export function PipSettings() {
   )
 }
 
-type Host = { url: string; host?: string }
+type Host = { url: string; host?: string; device?: string }
 
 function HostStatus({
   server,
@@ -253,6 +253,7 @@ function HostStatus({
         </p>
       )}
       {expanded && !access.error && <ProfileOptions access={access} />}
+      {open && server.device && <small>Device ID · {server.device}</small>}
     </>
   )
 }
@@ -322,7 +323,7 @@ export function PhonePip({ onPair }: { onPair?: () => void }) {
               {busy
                 ? 'Connecting…'
                 : expanded
-                  ? 'Use Tailscale on both devices.'
+                  ? 'Scan a code from your Pip server.'
                   : 'Chat through your own Codex server.'}
             </small>
           </span>
@@ -338,7 +339,7 @@ export function PhonePip({ onPair }: { onPair?: () => void }) {
           <small>
             {server
               ? 'Your current server stays connected until the new one is verified. '
-              : 'Scan a five-minute code from your server or choose phone.daybloom. '}
+              : 'Relay codes work without a VPN on this phone. Each code lasts five minutes. '}
             Task sync stays separate.
           </small>
           <div className="pip-actions">

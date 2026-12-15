@@ -5,7 +5,6 @@ import android.util.Base64;
 import java.io.*;
 import java.net.*;
 import java.security.*;
-import java.security.cert.CertificateFactory;
 import java.util.*;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
@@ -64,20 +63,14 @@ final class Connection {
         if(!token.matches("[!-~]{32,256}")) throw new IOException("Enter the full access token.");
         HttpsURLConnection http=(HttpsURLConnection)url.openConnection();
         try {
-            if(action.equals("pair")) {
+            if(action.equals("pair") || c.has("certificate")) {
+                // Use the exact leaf pin on every request. The platform still verifies
+                // the certificate's DNS/IP subject alternative name against the URL.
+                String pin=action.equals("pair") ? c.getString("pin") :
+                    Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(
+                        Base64.decode(c.getString("certificate"),Base64.DEFAULT)),Base64.NO_WRAP);
                 SSLContext tls=SSLContext.getInstance("TLS");
-                tls.init(null,new TrustManager[]{new PipCode.InvitationTrust(c.getString("pin"))},null);
-                http.setSSLSocketFactory(tls.getSocketFactory());
-            } else if(c.has("certificate")) {
-                // Pairing trusts only this certificate. HTTPS still checks the host SAN.
-                byte[] der=Base64.decode(c.getString("certificate"),Base64.DEFAULT);
-                KeyStore store=KeyStore.getInstance(KeyStore.getDefaultType());
-                store.load(null);
-                store.setCertificateEntry("pip",CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(der)));
-                TrustManagerFactory factory=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-                factory.init(store);
-                SSLContext tls=SSLContext.getInstance("TLS");
-                tls.init(null,factory.getTrustManagers(),null);
+                tls.init(null,new TrustManager[]{new PipCode.InvitationTrust(pin)},null);
                 http.setSSLSocketFactory(tls.getSocketFactory());
             }
             http.setInstanceFollowRedirects(false);
@@ -103,8 +96,13 @@ final class Connection {
                     ((c.has("certificate")||c.has("pin"))?". Check the Pip server and Codex login.":". Check the sync server."));
             }
         } catch(SocketTimeoutException | ConnectException | UnknownHostException | SSLException e) {
-            throw new IOException((c.has("certificate")||c.has("pin"))?"Cannot reach Pip. Check Tailscale and your server.":
-                "Cannot reach the server. Check your connection and the HTTPS address.");
+            if(c.has("certificate")||c.has("pin")){
+                if(e instanceof SSLException)throw new IOException("Pip could not verify the secure connection. Check the server or scan a new code.");
+                throw new IOException(PipCode.relay(c.getString("url")) ?
+                    "Cannot reach Pip. Check your internet connection and server." :
+                    "Cannot reach the private server. Check Tailscale or switch to a relay QR.");
+            }
+            throw new IOException("Cannot reach the server. Check your connection and the HTTPS address.");
         } finally { http.disconnect(); }
     }
 
@@ -117,13 +115,16 @@ final class Connection {
         if(method.equals("pip_server")) {
             JSONObject saved=load(pip);
             if(saved==null) return null;
-            return new JSONObject(saved,new String[]{"url","host"});
+            return new JSONObject(saved,new String[]{"url","host","device"});
         }
         if(method.equals("pip_disconnect")){
             synchronized(this){ if(pip.exists() && !pip.delete()) throw new IOException("Cannot unpair."); }
             return null;
         }
         if(method.equals("pip_connect")){
+            boolean relay=PipCode.relay(args.getString("url"));
+            if(relay && !"daybloom-pip-v1".equals(args.optString("pairing")))
+                throw new IOException("Scan a single-use QR from your Pip server.");
             JSONObject host=new JSONObject(args,new String[]{"url","token","certificate"});
             if("daybloom-pip-v1".equals(args.optString("pairing"))) {
                 JSONObject paired=post(args,"pair",new JSONObject());
@@ -137,9 +138,14 @@ final class Connection {
             result.getJSONObject("profile");
             String name=result.optString("host","").trim();
             if(name.length()<=64)host.put("host",name);
+            String device=result.optString("device","");
+            if(relay){
+                if(!device.matches("[0-9a-f]{16}"))throw new IOException("Update the Pip server and try again.");
+                host.put("device",device);
+            }
             // Retain the previous working host until the replacement has authenticated.
             save(pip,host);
-            return new JSONObject(host,new String[]{"url","host"});
+            return new JSONObject(host,new String[]{"url","host","device"});
         }
         if(method.equals("sync_disconnect")) {
             synchronized(this){ if(config.exists() && !config.delete()) throw new IOException("Cannot disconnect."); }

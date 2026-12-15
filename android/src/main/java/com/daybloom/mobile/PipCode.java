@@ -25,6 +25,16 @@ final class PipCode {
     static String origin(String url) throws Exception {
         URI u=new URI(url);
         String host=u.getHost();
+        if(host!=null && url.equals("https://"+host) && host.length()<=253){
+            String[] labels=host.split("\\.",-1);
+            String suffix=labels[labels.length-1];
+            if(labels.length<2 || !suffix.matches("[a-z]{2,63}") ||
+                suffix.matches("localhost|local|internal|lan|arpa"))throw new IOException();
+            for(String part:labels){
+                if(!part.matches("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"))throw new IOException();
+            }
+            return host;
+        }
         if(host==null || !host.matches("100\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}")
             || !url.equals("https://"+host+":4749")) throw new IOException();
         String[] octets=host.split("\\.");
@@ -35,6 +45,10 @@ final class PipCode {
             if(n>255 || !Integer.toString(n).equals(part))throw new IOException();
         }
         return host+":4749";
+    }
+
+    static boolean relay(String url) throws Exception {
+        return !origin(url).endsWith(":4749");
     }
 
     // The one-time QR pins the SHA-256 digest of the exact leaf certificate.

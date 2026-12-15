@@ -92,7 +92,7 @@ Use **Pause farm** to freeze the farm and the current spell of good weather, inc
 
 ## Ask Pip
 
-On Android, connect to a private [Pip server on Linux](pip-server/README.md) or [pair a Mac](android/README.md#connect-pip). Linux can serve the phone while the Mac is asleep. Use **More → Settings → Connect Pip** to scan a single-use QR or open a private pairing file. The Android app uses the host’s Codex login. Task sync works independently.
+On Android, connect to a [Pip server on Linux](pip-server/README.md) or [pair a Mac](android/README.md#connect-pip). Linux can serve the phone while the Mac is asleep. A [TCP relay](pip-server/README.md#relay-for-phones-without-a-vpn) lets the phone connect without a VPN and keeps TLS keys on the Linux host. Use **More → Settings → Connect Pip** to scan a single-use QR. The Android app uses the host’s Codex login. Task sync works independently.
 
 Daybloom launches the locally installed Codex CLI with your ChatGPT login. Run `codex login status` to check that the CLI is signed in. Use `codex login` if necessary. Daybloom removes the OpenAI and Codex API key environment variables from the child process.
 

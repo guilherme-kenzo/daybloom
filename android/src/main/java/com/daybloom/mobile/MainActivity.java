@@ -320,7 +320,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                             PipCode codeData=PipCode.read(getContentResolver(),uri);
                             confirmPip(id,codeData.text,codeData.qr);
                         } catch(Exception e) {
-                            fail(id,new IOException("Choose the Pip server’s phone.daybloom file or QR image."));
+                            fail(id,new IOException("Choose the Pip server’s QR image or private pairing file."));
                         }
                         return;
                     }
