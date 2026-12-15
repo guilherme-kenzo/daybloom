@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Move an existing Mac connection to the verified HTTPS origin of the same server."""
 import argparse
+import hashlib
 import http.client
 import json
 import os
@@ -21,12 +22,17 @@ def atomic(path, raw):
     os.replace(tmp.name, path)
 
 
-def probe(origin, config):
+def probe(origin, config, certificate_sha256=None):
     # Do not accept redirects, credentials in URLs or TLS verification overrides.
     url = urllib.parse.urlsplit(origin)
     if (url.scheme != "https" or not url.hostname or url.username is not None
-            or url.password is not None or url.path not in ("", "/") or url.query or url.fragment):
+            or url.password is not None or url.path not in ("", "/") or url.query or url.fragment
+            or url.port == 0):
         raise ValueError("Pass the HTTPS origin verified in your provider's dashboard")
+    if certificate_sha256 is not None:
+        certificate_sha256 = certificate_sha256.replace(":", "").lower()
+        if len(certificate_sha256) != 64 or not all(c in "0123456789abcdef" for c in certificate_sha256):
+            raise ValueError("Expected a SHA-256 certificate fingerprint")
     ctx = ssl.create_default_context()
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
 
@@ -36,6 +42,12 @@ def probe(origin, config):
         if auth:
             headers["Authorization"] = "Bearer " + config["token"]
         try:
+            if certificate_sha256 is not None:
+                # Verify this exact connection before sending any request or token.
+                client.connect()
+                digest = hashlib.sha256(client.sock.getpeercert(binary_form=True)).hexdigest()
+                if digest != certificate_sha256:
+                    raise ValueError("Unexpected TLS certificate. Configuration unchanged.")
             client.request("GET" if payload is None else "POST", path,
                            json.dumps(payload).encode() if payload is not None else None, headers)
             response = client.getresponse()
@@ -59,13 +71,14 @@ def probe(origin, config):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("origin", help="Verified HTTPS origin of your existing server")
+    parser.add_argument("--certificate-sha256", help="Also verify the leaf certificate from a trusted admin channel")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     os.umask(0o077)
     path = ROOT / "sync-connection.json"
     old = path.read_bytes()
     cfg = json.loads(old)
-    probe(args.origin, cfg)
+    probe(args.origin, cfg, args.certificate_sha256)
     if not args.apply:
         return
     cfg["url"] = args.origin.rstrip("/")
@@ -74,6 +87,8 @@ def main():
     backup = ROOT / "before-https.json"
     if not backup.exists():
         atomic(backup, old)
+    elif old != backup.read_bytes() and cfg["url"] != json.loads(old)["url"]:
+        atomic(ROOT / f"before-https-{uuid.uuid4()}.json", old)
     raw = json.dumps(cfg, separators=(",", ":")).encode()
     atomic(path, raw)
     atomic(ROOT / "sync.daybloom", raw)

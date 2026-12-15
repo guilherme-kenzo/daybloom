@@ -1,0 +1,50 @@
+{
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+		strict_sni_host on
+		max_header_size 16KB
+		timeouts {
+			read_header 5s
+			read_body 25s
+			write 40s
+			idle 60s
+		}
+	}
+}
+
+# Forward public TCP 443 unchanged to this listener. Keep Rust on loopback.
+https://{$SYNC_HOST}:{$SYNC_PORT:8443} {
+	bind {$SYNC_BIND:127.0.0.1}
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header {
+		-Server
+		Cache-Control no-store
+		X-Content-Type-Options nosniff
+	}
+
+	@health {
+		method GET HEAD
+		path /healthz
+	}
+	@sync {
+		method POST
+		path /v1/read /v1/write
+	}
+	handle @health {
+		reverse_proxy 127.0.0.1:4747
+	}
+	handle @sync {
+		request_body {
+			max_size 8389632
+		}
+		reverse_proxy 127.0.0.1:4747
+	}
+	handle {
+		respond 404
+	}
+}

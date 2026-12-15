@@ -2,7 +2,15 @@
 
 The Rust service listens only on the VPS at `127.0.0.1:4747`. Clients connect to the VPS over HTTPS. The Mac can be asleep and the phone can use any network. SSH is used for maintenance and deployment. The server operator can read the database. Keep your own off-machine backups and check the provider's remaining prepaid balance regularly.
 
-## HTTPS on a shared IPv4 address
+## HTTPS on your own domain
+
+Use [Caddyfile](Caddyfile) with Caddy 2.11 or later when the provider can forward TCP 443 directly or route it by SNI with **TLS passthrough**. Set `SYNC_HOST` to the public DNS name, `SYNC_BIND` to the guest address receiving traffic (defaults to loopback) and `SYNC_PORT` to the internal destination port (default 8443). Set these in the Caddy service environment and validate with the same values before starting Caddy. Keep the Rust service bound to loopback.
+
+Point only the chosen DNS name at the TCP entry point. The entry point must forward the original TLS handshake, including [TLS-ALPN-01](https://letsencrypt.org/docs/challenge-types/#tls-alpn-01) for certificate issuance and renewal. An HTTP reverse proxy that terminates TLS upstream or a public high port alone will not work with this configuration. If TCP 443 is unavailable, use [DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge) with narrowly scoped DNS credentials and a dedicated public port instead.
+
+Check that only GET/HEAD on `/healthz` and POST on `/v1/read` and `/v1/write` reach the service. Never forward Pip, the Caddy admin API or the database. Configure the load balancer to probe TCP or `/healthz`, since the root returns 404.
+
+## Alternative HTTPS on a shared IPv4 address
 
 Install [Tailscale from the official Debian repository](https://pkgs.tailscale.com/stable/#debian-trixie) on the server. Use a dedicated hostname and restrict access to other devices using your tailnet policy. Do not advertise routes or an exit node. Sign in to your own network, then use [Funnel](https://tailscale.com/docs/features/tailscale-funnel) to expose only the local Daybloom HTTP listener.
 
@@ -14,14 +22,24 @@ tailscale funnel status
 
 Funnel gives the machine a public HTTPS address, so anyone can reach the API. All workspace reads and writes require the bearer token. Check the server node's authorization expiry, DNS and automatic certificate renewal. Do not expose the Pip agent, database or service port directly. To take HTTPS offline use `tailscale funnel --https=443 off` on the server. A reverse proxy on your own hostname is also supported.
 
-When migrating an existing Mac, take a SQLite snapshot and back up the Mac workspace. Verify the origin against your own Funnel output before using the migration utility. It sends the existing token only to the specified HTTPS origin, refuses redirects, checks for 204 on health, 401 on unauthorized reads and writes, 412 on incorrect history, and a matching nonempty workspace.
+## Move an existing connection
+
+Take a SQLite snapshot and back up the Mac workspace. Keep the old address available until every client has moved. Verify the origin against your server before using the migration utility. It sends the existing token only to the specified HTTPS origin, refuses redirects, checks for 204 on health, 401 on unauthorized reads and writes, 412 on incorrect history, and a matching nonempty workspace.
+
+For TLS passthrough, compare the certificate with the one on the guest before sending a token. From a trusted SSH session on the guest use the actual listener address and server name. Copy only the SHA-256 fingerprint after the equals sign.
 
 ```sh
-python3 sync-server/ops/migrate-https.py https://YOUR-VERIFIED-HOST.ts.net
-python3 sync-server/ops/migrate-https.py https://YOUR-VERIFIED-HOST.ts.net --apply
+openssl s_client -connect "$SYNC_BIND:$SYNC_PORT" -servername "$SYNC_HOST" </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
 ```
 
-The second invocation preserves the previous configuration as `before-https.json` and creates a private `sync.daybloom` import file beside the Mac's `sync-connection.json`. Store these outside the repository. Confirm the Mac has synchronized over HTTPS before unloading any legacy tunnel. Reopen Settings after relaunching to refresh a cached address. Use the [Android setup guide](../../android/README.md) on the phone.
+Set `ORIGIN` and `FINGERPRINT` on the Mac. This extra check applies only during migration. Clients continue to verify the hostname and CA chain normally after certificate renewal.
+
+```sh
+python3 sync-server/ops/migrate-https.py "$ORIGIN" --certificate-sha256 "$FINGERPRINT"
+python3 sync-server/ops/migrate-https.py "$ORIGIN" --certificate-sha256 "$FINGERPRINT" --apply
+```
+
+The second invocation preserves the previous configuration as `before-https.json` (a unique suffix protects later backups) and creates a private `sync.daybloom` import file beside the Mac's `sync-connection.json`. Store these outside the repository. Reopen Settings after relaunching to refresh a cached address. Use the [Android setup guide](../../android/README.md) on the phone. Confirm successful sync from both clients before retiring the old endpoint.
 
 ## Deploy a tested build
 
