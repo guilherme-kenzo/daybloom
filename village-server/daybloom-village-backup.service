@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify a backup of the Daybloom village
+
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=%h/.local/lib/daybloom-village
+ExecStart=/usr/bin/python3 -B backup.py
+NoNewPrivileges=yes
+Nice=15

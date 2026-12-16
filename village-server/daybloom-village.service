@@ -1,0 +1,19 @@
+[Unit]
+Description=Daybloom character memories and decisions
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/daybloom-village/openrouter.env
+EnvironmentFile=%h/.config/daybloom-village/service.env
+Environment=OPENBLAS_NUM_THREADS=1
+WorkingDirectory=%h/.local/lib/daybloom-village
+ExecStart=/usr/bin/python3 -B server.py
+UMask=0077
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+MemoryMax=512M
+TasksMax=48
+
+[Install]
+WantedBy=default.target

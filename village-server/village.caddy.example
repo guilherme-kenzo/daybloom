@@ -1,0 +1,15 @@
+@village {
+	method POST
+	path /v1/village
+}
+handle @village {
+	request_body {
+		max_size 16384
+	}
+	reverse_proxy {$VILLAGE_UPSTREAM} {
+		transport http {
+			dial_timeout 4s
+			response_header_timeout 35s
+		}
+	}
+}

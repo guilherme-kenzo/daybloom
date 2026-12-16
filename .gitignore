@@ -34,3 +34,9 @@ server.env
 adapters.toml
 tls.crt
 relay.json
+
+# Local village service credentials and durable character memories
+*.env
+*.sqlite*
+__pycache__/
+.venv/

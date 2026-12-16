@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily local backup of character memories
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target

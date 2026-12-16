@@ -46,6 +46,7 @@ https://{$SYNC_HOST}:{$SYNC_PORT:8443} {
 		}
 		reverse_proxy 127.0.0.1:4747
 	}
+	import routes/*.caddy
 	handle {
 		respond 404
 	}
