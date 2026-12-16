@@ -35,9 +35,9 @@ const seen = new Set<string>()
 let expected = 0
 for (let i = 0; i < 10; i++) {
   const input = { op: 'plan', scene: perception(farm) }
-  const [a, b] = await Promise.all([request(input), request(input)])
-  assert.ok(a.plan || b.plan, 'Unexpected states ' + a.state + ' and ' + b.state)
-  const plan = planSchema.parse(a.plan ?? b.plan)
+  const [a, second] = await Promise.all([request(input), request(input)])
+  assert.ok(a.plan || second.plan, 'Unexpected states ' + a.state + ' and ' + second.state)
+  const plan = planSchema.parse(a.plan ?? second.plan)
   assert.ok(agencyJob(farm, plan))
   const beforeReplay = await status()
   assert.deepEqual(plan, (await request(input)).plan)
