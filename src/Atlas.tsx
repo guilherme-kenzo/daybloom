@@ -5,6 +5,7 @@ import { View } from './game/view'
 import { width, height, ground, hash, landscape, docks, region, type XY } from './game/map'
 import { newWorld } from './game/state'
 import { iconStyle, type Sheet } from './game/art'
+import { autonomous, names } from './game/residents'
 import { currentStory } from './game/story'
 
 const unit = 10
@@ -93,7 +94,8 @@ export function Atlas({ farm }: { farm: Farm }) {
   const { world: w } = farm
   const [segment, show] = useState(0)
   const leg = view.legs[segment] ?? view.legs[0]
-  const route = w.room ? [] : [leg.from, ...leg.route]
+  const name = names[view.actor]
+  const route = view.w.room ? [] : [leg.from, ...leg.route]
   useEffect(() => {
     const tick = () => {
       view.sample(Date.now(), 'auto', false)
@@ -160,15 +162,17 @@ export function Atlas({ farm }: { farm: Farm }) {
               </>
             )}
           </svg>
-          <span className="pip-pin" ref={pin} aria-label="Pip’s position" />
+          <span className="pip-pin" ref={pin} aria-label={name + '’s position'} />
         </div>
       </div>
       <div className="map-caption">
         <i />
-        Pip · <strong ref={where} />
+        {name} · <strong ref={where} />
         <span>{farm.paused ? 'Farm paused' : leg.label}</span>
       </div>
-      <p className="explain">{currentStory(w).story}</p>
+      <p className="explain">
+        {autonomous(farm) ? farm.village?.plan?.beats[0].goal : currentStory(w).story}
+      </p>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { actor, lifeSchema } from './residents'
 import { z } from 'zod'
 import type { Farm } from '../farm'
 import type { Job } from './autoplay'
@@ -7,12 +8,14 @@ import { people, ready, seasons, seasonsOf, type World } from './state'
 import { chapters, correspondents, currentStory } from './story'
 
 export const cast = [{ name: 'Pip', job: 'Farmer' }, ...people, ...correspondents]
-const actor = z.enum(['Pip', 'Bea', 'Maple', 'Ollie', 'Finch', 'Nell', 'Iona', 'Suri', 'Kit'])
 const id = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/)
 const utterance = z.string().min(1).max(180)
 export const beat = z
   .object({
     actor,
+    goal: z.string().trim().min(1).max(140).optional(),
+    pace: z.enum(['brief', 'steady', 'long']).optional(),
+    params: z.record(id, z.string().min(1).max(60)).optional(),
     action: id,
     line: utterance,
     to: actor.optional(),
@@ -23,11 +26,18 @@ export const planSchema = z
   .object({
     id: z.uuid(),
     turn: z.int().nonnegative(),
-    beats: z.array(beat).min(2).max(3),
+    version: z.literal(2).optional(),
+    beats: z.array(beat).min(1).max(3),
   })
   .strict()
+  .refine(({ version, beats }) =>
+    version === 2
+      ? beats.length === 1 && !!beats[0].goal && !!beats[0].pace && !!beats[0].params
+      : beats.length >= 2 && beats.every((b) => !b.params && !b.goal && !b.pace),
+  )
 export const villageSchema = z.object({
   enabled: z.boolean(),
+  life: lifeSchema.optional(),
   changed: z.int().nonnegative(),
   plan: planSchema.optional(),
   receipt: z

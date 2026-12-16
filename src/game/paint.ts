@@ -504,7 +504,9 @@ export class Painter {
       const y =
         pos(t.y) + (t.kind === 'rail' ? 4 : 12) + (animal ? Math.sin(now * 0.001 + n * 17) * 4 : 0)
       const spec: (typeof sprites)[Kind] = npc
-        ? [t.variant < 4 ? 'people' : 'horizons', 12 + (t.variant % 4), 37 / T, 45 / T]
+        ? t.variant === 8
+          ? ['people', 0, 37 / T, 45 / T]
+          : [t.variant < 4 ? 'people' : 'horizons', 12 + (t.variant % 4), 37 / T, 45 / T]
         : sprites[t.kind]
       let specSeason: number | undefined
       if (season === 3) {
@@ -631,8 +633,8 @@ export class Painter {
         const swing = now - g.swing < 280 && g.swing > 0
         oval(c, px, py - 1, 15, 5, '#30213566')
         this.draw(
-          'people',
-          frame,
+          g.actor > 4 ? 'horizons' : 'people',
+          g.actor ? 12 + ((g.actor - 1) % 4) : frame,
           px,
           py +
             (swing

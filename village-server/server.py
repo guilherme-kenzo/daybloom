@@ -38,6 +38,8 @@ class Village:
             return {"entries": entries, "more": more}
         check(op in ("confirm", "plan"))
         if op == "plan":
+            if type(data["scene"]) is dict and "version" not in data["scene"]:
+                return {"state": "upgrade"}
             validate(data["scene"])
         else:
             receipt = data["receipt"]
@@ -60,7 +62,7 @@ class Village:
                 plan = d.plan(farm, data["scene"])
             except Limit:
                 return {"state": "limit"}
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - redact third-party errors at the HTTP boundary
                 self.failures += 1
                 self.next_try = time.monotonic() + min(
                     900, 15 * 2 ** min(6, self.failures)
@@ -104,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
             result = self.server.village.request(data)
         except (KeyError, TypeError, ValueError, RecursionError):
             return self.respond(400, {})
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - redact third-party errors at the HTTP boundary
             print("Request unavailable", type(e).__name__, flush=True)
             return self.respond(503, {})
         self.respond(200, result)

@@ -1,5 +1,6 @@
 import { condition, type Farm } from '../farm'
-import { Grid, landscape, townsfolk, type XY } from './map'
+import { autonomous, focus, residents } from './residents'
+import { Grid, landscape, thing, townsfolk, type XY } from './map'
 import { Routine, facing, type Job } from './autoplay'
 import { outing } from './outing'
 import { farmSky } from './garden'
@@ -25,16 +26,25 @@ export class View {
   broken: boolean
   light = 420
   villagers
+  actor: number
   constructor(public f: Farm) {
     this.w = structuredClone(f.world)
+    this.actor = focus(f)
+    if (autonomous(f)) {
+      const people = residents(f)
+      const { x, y, room } = people[this.actor]
+      Object.assign(this.w, { x, y, room })
+      this.villagers = people.flatMap((p, i) =>
+        i === this.actor || p.room !== room ? [] : [thing('villager', p.x, p.y, i ? i - 1 : 8)],
+      )
+    } else this.villagers = townsfolk(this.w)
     this.broken = condition(f).broken
     this.map = new Grid(this.w.room, landscape(this.w, condition(f).weeds))
-    this.villagers = townsfolk(this.w)
     this.px = this.w.x
     this.py = this.w.y
     this.sky = farmSky(f)
     this.job = new Routine(f).plan()
-    this.legs = outing(f, this.job, this.map)
+    this.legs = outing({ ...f, world: this.w }, this.job, this.map)
     this.leg = this.legs[0]
   }
   sample(clock: number, theme: 'auto' | 'day' | 'sunset', motion: boolean) {

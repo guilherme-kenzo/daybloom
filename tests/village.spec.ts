@@ -16,14 +16,16 @@ test('living stories opt-in, active dialogue, cross-device save and memory book'
     const beats = [
       {
         actor: 'Pip',
-        action: 'watering_pumpkins',
+        action: 'write_letter',
+        to: 'Maple',
+        params: { to: 'Maple' },
+        goal: 'Check on the cherry tree',
+        pace: 'steady',
         line: 'That seed coat is coming loose.',
         recalled: ['I found a pumpkin seed here.'],
       },
-      { actor: 'Bea', action: 'send_letter', to: 'Maple', line: 'Did the cherry sprout?', recalled: [] },
-      { actor: 'Maple', action: 'reply', to: 'Bea', line: 'Two little leaves!', recalled: [] },
     ]
-    const plan = { turn: 0, id: crypto.randomUUID(), beats }
+    const plan = { version: 2, turn: 0, id: crypto.randomUUID(), beats }
     await s.request('write', {
       server: s.server,
       parent: null,
@@ -45,7 +47,10 @@ test('living stories opt-in, active dialogue, cross-device save and memory book'
       if (req.op === 'history')
         return {
           entries: confirmed
-            ? beats
+            ? [
+                ...beats,
+                { actor: 'Maple', action: 'heard', to: 'Pip', line: beats[0].line, recalled: [] },
+              ]
                 .filter((b) => !req.actor || b.actor === req.actor)
                 .map((beat, i) => ({ beat, id: i + 1, text: 'Day 1 · Starling Farm', turn: 0 }))
             : [],
@@ -57,6 +62,9 @@ test('living stories opt-in, active dialogue, cross-device save and memory book'
       }
       if (req.op === 'plan') {
         if (req.scene.turn > 0) return { state: 'limit' }
+        expect(Object.keys(req.scene.actions).length).toBeGreaterThan(10)
+        expect(req.scene.version).toBe(2)
+        expect(req.scene.actor).toBe('Pip')
         plans++
         return { state: 'ready', plan }
       }
@@ -74,7 +82,7 @@ test('living stories opt-in, active dialogue, cross-device save and memory book'
     await p.locator('.v-link').click()
     expect(plans).toBe(0)
     await p.getByRole('button', { name: 'Turn on', exact: true }).click()
-    await expect(p.locator('.v-live')).toContainText('Two little leaves!')
+    await expect(p.locator('.v-live')).toContainText('Check on the cherry tree')
     await p.locator('.v-live summary').click()
     await expect(p.locator('.v-live details p')).toBeVisible()
     await expect.poll(async () => (await s.request('read', {})).doc.farm.village?.plan?.id).toBe(plan.id)
@@ -84,14 +92,19 @@ test('living stories opt-in, active dialogue, cross-device save and memory book'
     expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     await p.screenshot({ path: info.outputPath('village.png') })
     await p.reload()
-    await expect(p.locator('.activity')).toContainText('Watering pumpkins')
+    await expect(p.locator('.activity')).toContainText('Pip · write letter')
     expect(plans).toBe(1)
     await p.clock.fastForward(180000)
     await expect.poll(() => confirmed).toBe(true)
     await p.locator('button.activity').click()
+    await expect(p.locator('.v-person')).toHaveCount(10)
+    await expect(p.locator('.v-person').first()).toContainText('Bea')
+    await p.locator('.v-person').first().locator('summary').click()
+    await expect(p.locator('.v-person').first()).toContainText('35 coins')
+    await p.screenshot({ path: info.outputPath('roster.png') })
     await p.locator('.v-link').click()
     await expect(p.locator('.v-card')).toContainText('Daily call limit')
-    await expect(p.locator('.v-archive .v-moment')).toHaveCount(3)
+    await expect(p.locator('.v-archive .v-moment')).toHaveCount(2)
     await p.getByRole('combobox', { name: 'Read memories of' }).click()
     await p.getByRole('option', { name: 'Maple' }).click()
     await expect(p.locator('.v-archive .v-moment')).toHaveCount(1)

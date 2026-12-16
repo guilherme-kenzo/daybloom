@@ -3,6 +3,7 @@ import { BookOpen, ChevronRight, Feather, Mail, UsersRound } from 'lucide-react'
 import { z } from 'zod'
 import type { Farm } from './farm'
 import { iconStyle } from './game/art'
+import { clock, focus, goods, location, residents, settlement } from './game/residents'
 import { actionName, cast, beat, type Beat } from './game/village'
 import { Picker } from './Picker'
 import { villageRequest, type VillageStatus } from './useVillage'
@@ -29,9 +30,17 @@ function Moment({ b, text }: { b: Beat; text?: string }) {
       <div>
         <strong>
           {b.actor}
-          {b.to && <span> → {b.to}</span>}
+          {b.to && (
+            <span>
+              {b.action === 'heard' ? ' heard from ' : ' → '}
+              {b.to}
+            </span>
+          )}
         </strong>
-        <small>{actionName(b.action)}</small>
+        <small>
+          {actionName(b.action)} {b.params?.item ?? b.params?.place ?? b.params?.seed ?? b.params?.piece}
+        </small>
+        {b.goal && <div className="v-aim">{b.goal}</div>}
         <p>“{b.line}”</p>
         {text && (
           <details>
@@ -123,7 +132,7 @@ function Archive({ server, farm, revision }: { server: string; farm: number; rev
   )
 }
 export function VillageLink({ farm, open }: { farm: Farm; open: () => void }) {
-  const b = farm.village?.plan?.beats[1]
+  const b = farm.village?.plan?.beats.at(-1)
   return (
     <button className="v-link" onClick={open}>
       {b ? <Portrait name={b.actor} /> : <Mail size={21} />}
@@ -145,7 +154,7 @@ export function Village({ farm, service }: { farm: Farm; service: VillageStatus 
   const { server, toggle, usage, status, ready, message, checking } = service
   const v = farm.village
   const stats = farm.world.stats
-  const helped = cast.slice(1).filter((c) => stats['table' + c.name])
+  const helped = cast.filter((c) => stats['table' + c.name])
   const plan = v?.plan
   useEffect(() => {
     if (server && v) void service.refresh().catch(() => {})
@@ -170,14 +179,15 @@ export function Village({ farm, service }: { farm: Farm; service: VillageStatus 
         ) : (
           <>
             <p>
-              Pip and eight neighbors can remember their days, exchange letters and plan supper together.
+              Pip and eight neighbors choose their own plans, trades and friendships. The market can run
+              out of money. Classic chapters and the shop pause while they live their own stories.
             </p>
             <p>
               Each action uses a paid Inkling 2 Mini call. Your village server sends game details and
               memories to OpenRouter. Tasks and chats stay out of the story.
             </p>
             <p>
-              Update every synced device to 0.11 or later before turning this on. Older versions will
+              Update every synced device to 0.12 or later before turning this on. Older versions will
               pause sync.
             </p>
             {(!ready || message) && (
@@ -210,11 +220,11 @@ export function Village({ farm, service }: { farm: Farm; service: VillageStatus 
             <div className="v-row">
               <strong>The long table</strong>
               <small>
-                {helped.length} of 8 ready · {stats.suppers || 0} suppers
+                {helped.length} of 9 ready · {stats.suppers || 0} suppers
               </small>
             </div>
             <div>
-              {cast.slice(1).map((c) => (
+              {cast.map((c) => (
                 <span title={c.job} key={c.name} data-ready={!!stats['table' + c.name]}>
                   <Portrait name={c.name} />
                   {c.name}
@@ -234,4 +244,84 @@ export function Village({ farm, service }: { farm: Farm; service: VillageStatus 
       )}
     </>
   )
+}
+
+export function VillageRoster({ farm }: { farm: Farm }) {
+  const life = farm.village?.life ?? settlement(farm)
+  const active = focus(farm)
+  const now = clock(farm)
+  const people = residents(farm, life)
+  const plan = farm.village?.plan?.beats[0]
+  const contents = (stock: number[]) =>
+    stock.flatMap((n, i) => (n ? [goods[i] + ' ×' + n] : [])).join(' · ') || 'Empty'
+  return (
+    <section className="v-roster">
+      <div className="v-row">
+        <strong>
+          <UsersRound size={17} /> Around the valley
+        </strong>
+        <small>
+          Day {farm.world.day} · {Math.floor(farm.world.time / 60)}:
+          {String(Math.floor(farm.world.time % 60)).padStart(2, '0')}
+        </small>
+      </div>
+      {people
+        .map((p, i) => ({ p, i }))
+        .sort((a, b) => a.p.ready - b.p.ready)
+        .map(({ p, i }) => (
+          <details className="v-person" key={p.name} data-current={i === active}>
+            <summary>
+              <Portrait name={p.name} />
+              <div>
+                <strong>
+                  {p.name} <small>· {location(farm, p)}</small>
+                </strong>
+                <p>{(i === active && plan?.goal) || p.goal || cast[i].job}</p>
+              </div>
+              <small>
+                {i === active ? (farm.paused ? 'Paused' : 'Now') : Math.max(0, p.ready - now) + 'm'}
+              </small>
+            </summary>
+            <div>
+              <strong>
+                {p.energy} energy · {p.coins} coins · {p.water} water
+              </strong>
+              <p>{contents(p.stock)}</p>
+              {p.offer && (
+                <p>
+                  Offered {goods[p.offer.item]} to {p.offer.to} for {p.offer.price} coins
+                </p>
+              )}
+            </div>
+          </details>
+        ))}
+      <details className="v-person">
+        <summary>
+          <PortraitMarket />
+          <strong>Bramble Market</strong>
+          <small>{life.market.coins} coins</small>
+        </summary>
+        <div>
+          <p>{contents(life.market.stock)}</p>
+        </div>
+      </details>
+      {!!life.board.length && (
+        <>
+          <h3>Village noticeboard</h3>
+          {life.board.map((line, i) => (
+            <p key={i} className="explain">
+              {line}
+            </p>
+          ))}
+        </>
+      )}
+      <p className="explain">
+        Times are in valley minutes. Each resident chooses when to return. Open a row to see supplies and
+        offers.
+      </p>
+    </section>
+  )
+}
+function PortraitMarket() {
+  return <i className="v-portrait" style={iconStyle('items', 19)} />
 }

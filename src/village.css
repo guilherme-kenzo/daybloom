@@ -116,7 +116,7 @@
 }
 .v-table > div + div {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(9, 1fr);
   gap: 6px;
   margin-top: 12px;
 }
@@ -142,7 +142,7 @@
 }
 @media (max-width: 520px) {
   .v-table > div + div {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     row-gap: 14px;
   }
   .v-card,
@@ -153,4 +153,57 @@
   .v-moment > .v-portrait {
     width: 31px;
   }
+}
+.v-roster {
+  margin: 20px 0;
+  color: var(--text);
+}
+.v-roster small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.v-roster > .v-row {
+  margin: 0 0 12px;
+}
+.v-person {
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.v-person summary {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px;
+  cursor: pointer;
+  list-style: none;
+}
+.v-person summary::-webkit-details-marker {
+  display: none;
+}
+.v-person summary:hover,
+.v-person[open] {
+  background: var(--dim);
+}
+.v-person summary .v-portrait {
+  width: 32px;
+}
+.v-person[data-current='true'] summary > small,
+.v-aim {
+  color: #aee6c0;
+}
+.v-person > div {
+  margin: 0 10px 12px 48px;
+  color: #e8c596;
+}
+.v-person p,
+.v-aim {
+  font-size: 13px;
+  margin: 3px 0;
+}
+.v-person p {
+  color: var(--body);
 }

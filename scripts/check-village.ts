@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { newFarm, advance } from '../src/farm'
 import { Routine } from '../src/game/autoplay'
-import { scene, planSchema, approved } from '../src/game/village'
+import { perception, agencyJob } from '../src/game/agency'
+import { planSchema } from '../src/game/village'
 
 if (!process.env.DAYBLOOM_LIVE_CONNECTION)
   throw new Error(
@@ -30,18 +31,22 @@ async function request(fields: object) {
 }
 const status = () => request({ op: 'status' })
 const start = await status()
-for (let i = 0; i < 3; i++) {
-  const jobs = new Routine(farm).options()
-  const input = { op: 'plan', scene: scene(farm, jobs) }
+const seen = new Set<string>()
+let expected = 0
+for (let i = 0; i < 10; i++) {
+  const input = { op: 'plan', scene: perception(farm) }
   const [a, b] = await Promise.all([request(input), request(input)])
   assert.ok(a.plan || b.plan, 'Unexpected states ' + a.state + ' and ' + b.state)
   const plan = planSchema.parse(a.plan ?? b.plan)
-  assert.ok(approved(plan, jobs))
+  assert.ok(agencyJob(farm, plan))
   const beforeReplay = await status()
   assert.deepEqual(plan, (await request(input)).plan)
   assert.equal((await status()).used, beforeReplay.used)
-  if (i > 0) assert.ok(plan.beats[0].recalled.length > 0)
-  farm.village = { enabled: true, changed: 1, plan }
+  const b = plan.beats[0]
+  if (seen.has(b.actor)) assert.ok(b.recalled.length > 0)
+  expected += b.to ? 2 : 1
+  seen.add(b.actor)
+  farm.village = { ...farm.village!, plan, receipt: undefined }
   const action = new Routine(farm).plan()
   farm = advance(farm, farm.last + action.duration)
   assert.ok(farm.village?.receipt)
@@ -57,8 +62,9 @@ for (let i = 0; i < 3; i++) {
 }
 const { entries } = await request({ op: 'history' })
 const end = await status()
-assert.ok(end.used - start.used >= entries.length)
-assert.ok(entries.length >= 6 && entries.length <= 9)
+assert.ok(end.used - start.used >= 10)
+assert.equal(seen.size, 9)
+assert.equal(entries.length, expected)
 console.log(
   'Calls',
   end.used - start.used,

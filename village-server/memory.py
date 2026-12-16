@@ -56,6 +56,22 @@ class Limit(Exception):
     pass
 
 
+def perspectives(beats):
+    if len(beats) == 1 and "params" in beats[0] and "to" in beats[0]:
+        b = beats[0]
+        return [
+            b,
+            {
+                "actor": b["to"],
+                "action": "heard",
+                "line": b["line"],
+                "recalled": [],
+                "to": b["actor"],
+            },
+        ]
+    return beats
+
+
 class Store:
     def __init__(self, path, vectors=embed):
         self.path = path
@@ -87,6 +103,13 @@ class Store:
                 (farm, scene["turn"]),
             ).fetchone()
             return rid, json.loads(raw), json.loads(beats)
+
+    def upgrade(self, rid, scene):
+        with self.open() as db, db:
+            db.execute(
+                "UPDATE plans SET scene=?,beats='[]' WHERE id=? AND outcome IS NULL",
+                (json.dumps(scene), rid),
+            )
 
     def checkpoint(self, rid, beats):
         with self.open() as db, db:
@@ -167,6 +190,7 @@ class Store:
         scene, beats = json.loads(row[0]), json.loads(row[1])
         if not complete(beats):
             raise ValueError("Incomplete plan")
+        beats = perspectives(beats)
         texts = [describe(scene, b, beats, outcome)[:880] for b in beats]
         vectors = self.vectors(
             ["title: " + b["actor"] + " | text: " + t for b, t in zip(beats, texts)]
@@ -198,7 +222,9 @@ class Store:
                     "id": i,
                     "turn": turn,
                     "text": t,
-                    "beat": next(b for b in json.loads(raw) if b["actor"] == who),
+                    "beat": next(
+                        b for b in perspectives(json.loads(raw)) if b["actor"] == who
+                    ),
                 }
                 for i, turn, who, t, raw in rows[:24]
             ], len(rows) > 24

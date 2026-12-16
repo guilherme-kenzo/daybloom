@@ -5,25 +5,48 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import numpy as np
-from director import CAST, CRAFTS, Director, complete, describe
+from director import CAST, Director, complete, describe
 from memory import DIM, Store, pack, recall_scores
 from server import Village
 
 
-def scene(turn=0):
+def scene(turn=0, actor="Pip"):
     return {
+        "version": 2,
         "day": 2,
         "minute": 1090,
         "turn": turn,
         "weather": "Rain",
         "season": "Spring",
-        "story": "A fresh start",
-        "goals": ["Tend the seedlings"],
-        "table": [],
+        "actor": actor,
         "places": {name: "Jetty" for name in CAST},
-        "choices": [
-            {"action": "water", "label": "Water the seeds", "place": "Starling Farm"}
-        ],
+        "self": {
+            "job": "Baker",
+            "goal": "Bake a cake",
+            "inbox": [],
+            "energy": 50,
+            "water": 2,
+            "coins": 8,
+            "inventory": {},
+            "interactions": dict.fromkeys(CAST, 0),
+            "offers": [],
+        },
+        "public": {
+            "market": {"inventory": {}, "prices": {}, "coins": 0},
+            "beds": [],
+            "recipes": [],
+            "table": [],
+            "board": [],
+            "barn": {"hens": 1, "cows": 0, "fed": False},
+        },
+        "actions": {
+            **{name: {"cost": 0, "args": {}} for name in ("reflect", "rest", "sleep")},
+            "write_letter": {
+                "cost": 0,
+                "args": {"to": [name for name in CAST if name != actor]},
+            },
+            "water": {"cost": 3, "args": {"plot": ["2,3"]}},
+        },
     }
 
 
@@ -60,11 +83,17 @@ def answer(name, args):
 
 
 def model(key, messages, tools):
-    name = tools[0]["function"]["name"]
-    args = {"line": "How is the river?" if name == "send_letter" else "A trout leapt."}
-    if name == "send_letter":
-        args["to"] = tools[0]["function"]["parameters"]["properties"]["to"]["enum"][0]
-    return answer(name, args)
+    letter = next(t for t in tools if t["function"]["name"] == "write_letter")
+    to = letter["function"]["parameters"]["properties"]["to"]["enum"][0]
+    return answer(
+        "write_letter",
+        {
+            "line": "How is the river?",
+            "goal": "Keep my private promise",
+            "pace": "long",
+            "to": to,
+        },
+    )
 
 
 class VillageTest(unittest.TestCase):
@@ -82,53 +111,86 @@ class VillageTest(unittest.TestCase):
         receipt = {"id": p["id"], "turn": p["turn"], "outcome": "Supper was warm."}
         self.db.confirm(1, receipt, describe, complete)
 
-    def test_speech_is_private_and_retrieved_before_each_call(self):
+    def test_private_goal_and_message_are_separate_and_no_automatic_reply(self):
         p = self.d.plan(1, scene())
-        self.assertEqual([b["actor"] for b in p["beats"]], ["Pip", "Bea", "Maple"])
-        self.assertEqual(self.embed.call_count, 3)
-        self.assertIn("How is the river?", self.embed.call_args.args[0][0])
-        for call in self.ask.call_args_list:
-            self.assertIn("Spring night", call.args[1][1]["content"])
-            self.assertIn("Jetty", call.args[1][1]["content"])
+        self.assertEqual([b["actor"] for b in p["beats"]], ["Pip"])
+        self.assertEqual(self.embed.call_count, 1)
+        self.assertIn("Spring night", self.ask.call_args.args[1][1]["content"])
         self.assertEqual(self.db.history(1, "", 100)[0], [])
         self.confirm(p)
         self.confirm(p)
-        self.assertEqual(len(self.db.history(1, "", 100)[0]), 3)
-        next_plan = self.d.plan(1, scene(1))
-        self.assertIn("How is the river?", next_plan["beats"][1]["recalled"][0])
-        self.assertIn("How is the river?", self.ask.call_args.args[1][1]["content"])
-        self.assertNotIn("How is the river?", next_plan["beats"][0]["recalled"][0])
+        self.assertEqual(len(self.db.history(1, "", 100)[0]), 2)
+        heard = self.db.history(1, "Bea", 100)[0][0]
+        self.assertEqual(heard["beat"]["action"], "heard")
+        self.assertIn("How is the river?", heard["text"])
+        self.assertNotIn("private promise", json.dumps(heard))
+        self.assertIn("private promise", self.db.recall(1, "Pip", "goal", 1)[0])
+        self.ask.side_effect = None
+        self.ask.return_value = answer(
+            "reflect", {"line": "I prefer quiet.", "goal": "Stay home", "pace": "brief"}
+        )
+        nxt = scene(1, "Bea")
+        nxt["self"]["inbox"] = ["How is the river?"]
+        b = self.d.plan(1, nxt)["beats"][0]
+        self.assertIn("How is the river?", b["recalled"][0])
+        self.assertIn("How is the river?", self.embed.call_args.args[0][0])
+        self.assertNotIn("to", b)
+        self.confirm(dict(self.d.plan(1, nxt)))
+        self.assertEqual(len(self.db.history(1, "Pip", 100)[0]), 1)
+        self.assertEqual(self.db.recall(1, "Ollie", "trout", 2), [])
         self.assertEqual(self.db.recall(2, "Pip", "trout", 2), [])
         self.assertEqual(self.db.recall(1, "Pip", "trout", 0), [])
-        self.assertEqual(self.db.usage(), (5, 0.005))
+        self.assertEqual(self.db.usage(), (2, 0.002))
 
-    def test_restart_idempotency_and_retry_after_a_partial_scene(self):
-        def fail_once(*args):
-            if self.ask.call_count == 2:
-                raise TimeoutError
-            return model(*args)
-
-        self.ask.side_effect = fail_once
-        with self.assertRaises(TimeoutError):
-            self.d.plan(1, scene())
+    def test_restart_idempotency_after_lost_response(self):
+        p = self.d.plan(1, scene())
         d = Director(Store(self.path, self.embed), "secret", ask=self.ask)
-        p = d.plan(1, scene())
         self.assertEqual(p, d.plan(1, scene()))
-        self.assertEqual(self.ask.call_count, 4)
+        self.assertEqual(self.ask.call_count, 1)
         self.assertEqual(self.db.history(1, "", 10)[0], [])
         self.confirm(p)
-        self.assertEqual(self.db.history(1, "Bea", 10)[0][0]["beat"]["to"], "Maple")
+        self.assertEqual(self.db.history(1, "Bea", 10)[0][0]["beat"]["to"], "Pip")
 
-    def test_all_nine_souls_and_meetings(self):
-        for t, friend in enumerate(CRAFTS):
-            s = scene(t)
-            s["choices"][0].update(contact=friend, clue="Two letters in my bag.")
+    def test_all_nine_get_their_own_soul_and_same_free_choice(self):
+        for t, who in enumerate(reversed(CAST)):
+            s = scene(t, who)
             p = self.d.plan(1, s)
-            self.assertEqual(p["beats"][1]["actor"], friend)
-            self.assertEqual(p["beats"][1]["to"], "Pip")
-            self.assertIn("# " + friend, self.ask.call_args.args[1][0]["content"])
-            self.assertIn("Two letters", self.ask.call_args.args[1][1]["content"])
+            self.assertEqual(p["beats"][0]["actor"], who)
+            self.assertIn("# " + who, self.ask.call_args.args[1][0]["content"])
+            self.assertEqual(
+                set(s["actions"]),
+                {v["function"]["name"] for v in self.ask.call_args.args[2]},
+            )
             self.confirm(p)
+
+    def test_legacy_replay_or_upgrade_without_a_new_scripted_choice(self):
+        old = {
+            "turn": 0,
+            "choices": [{"action": "old", "place": "Home", "label": "Old"}],
+            "day": 2,
+            "minute": 600,
+            "season": "Spring",
+            "weather": "Rain",
+            "places": {"Bea": "River"},
+        }
+        beats = [
+            {"actor": "Pip", "action": "old", "line": "Old"},
+            {"actor": "Bea", "action": "press_flowers", "line": "Hello"},
+        ]
+        rid, _, _ = self.db.begin(1, old)
+        self.db.checkpoint(rid, beats)
+        self.assertEqual(
+            self.v.request({"farm": 1, "op": "plan", "scene": old})["state"], "upgrade"
+        )
+        p = self.d.plan(1, scene())
+        self.assertEqual(p["beats"], beats)
+        self.ask.assert_not_called()
+        self.confirm(p)
+        self.assertEqual(len(self.db.history(1, "", 10)[0]), 2)
+        rid, _, _ = self.db.begin(1, dict(old, turn=1))
+        self.db.checkpoint(rid, beats[:1])
+        self.assertEqual(self.d.plan(1, scene(1))["version"], 2)
+        self.assertEqual(self.ask.call_count, 1)
 
     def test_semantic_match_can_outrank_intervening_days(self):
         with self.db.open() as db, db:
@@ -214,11 +276,19 @@ class VillageTest(unittest.TestCase):
         self.assertEqual(self.db.history(1, "", 100)[0], [])
         self.embed.side_effect = vectors
         self.confirm(p)
-        self.assertEqual(len(self.db.history(1, "", 100)[0]), 3)
+        self.assertEqual(len(self.db.history(1, "", 100)[0]), 2)
 
     def test_rejects_unknown_tools_bad_arguments_and_private_fields(self):
         for i, result in enumerate(
             [
+                answer(
+                    "water",
+                    {"line": "ok", "goal": "water", "pace": "brief", "plot": "3,4"},
+                ),
+                answer(
+                    "write_letter",
+                    {"line": "ok", "goal": "water", "pace": "brief", "to": "Pip"},
+                ),
                 answer("edit_task", {"line": "ok"}),
                 answer("water", {"line": "hi", "gold": 99}),
             ]
@@ -236,6 +306,8 @@ class VillageTest(unittest.TestCase):
         req = {"farm": 1, "op": "plan", "scene": scene()}
         with self.v.lock:
             self.assertEqual(self.v.request(req)["state"], "thinking")
+        self.assertEqual(self.v.request(req)["state"], "ready")
+        req["scene"] = scene(1)
         self.assertEqual(self.v.request(req)["state"], "limit")
         other = Village(Director(Store(self.path, self.embed), "secret", 1, self.ask))
         self.assertEqual(other.request(req)["state"], "limit")
@@ -243,16 +315,16 @@ class VillageTest(unittest.TestCase):
 
     def test_missing_tool_response_retrieves_again_for_only_that_actor(self):
         def once(*args):
-            if self.ask.call_count == 3:
+            if self.ask.call_count == 1:
                 return {"choices": [{"message": {"content": "reply without tool"}}]}
             return model(*args)
 
         self.ask.side_effect = once
         p = self.d.plan(1, scene())
-        self.assertEqual(self.ask.call_count, 4)
-        self.assertEqual(self.embed.call_count, 4)
-        self.assertEqual(p["beats"][-1]["actor"], "Maple")
-        self.assertEqual(len(p["beats"]), 3)
+        self.assertEqual(self.ask.call_count, 2)
+        self.assertEqual(self.embed.call_count, 2)
+        self.assertEqual(p["beats"][-1]["actor"], "Pip")
+        self.assertEqual(len(p["beats"]), 1)
 
     def test_online_backup_contains_only_confirmed_memories(self):
         from backup import snapshot
@@ -267,4 +339,4 @@ class VillageTest(unittest.TestCase):
         previous = Store(self.path.with_name("previous.sqlite"), self.embed)
         latest = Store(self.path.with_name("latest.sqlite"), self.embed)
         self.assertEqual(len(previous.history(1, "", 100)[0]), 0)
-        self.assertEqual(len(latest.history(1, "", 100)[0]), 3)
+        self.assertEqual(len(latest.history(1, "", 100)[0]), 2)

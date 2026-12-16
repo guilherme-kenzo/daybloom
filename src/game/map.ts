@@ -594,19 +594,37 @@ export class Grid {
   open(x: number, y: number) {
     return x >= 0 && x < this.width && !!this.floor[x + y * this.width]
   }
+  // A full flood once per perception keeps every advertised target reachable,
+  // even on old saves with machines blocking a path.
+  reachableFrom(start: XY) {
+    this.search(start)
+    const reached = this.prev.slice()
+    return ([x, y]: XY, exact = false) => {
+      const radius = exact ? 0 : 1
+      for (let dx = -radius; dx <= radius; dx++)
+        for (let dy = -radius; dy <= radius; dy++)
+          if (x + dx >= 0 && x + dx < this.width && reached[x + dx + (y + dy) * this.width] >= 0)
+            return true
+      return false
+    }
+  }
   route(start: XY, target: XY, range: number) {
+    return this.search(start, target, range)
+  }
+  private search(start: XY, target?: XY, range = 0) {
     const { prev, queue, width, floor } = this
+    prev.fill(-1)
     if (start[0] >= width || start[1] >= this.height) return null
     const root = start[0] + start[1] * width
-    prev.fill(-1)
     prev[root] = queue[0] = root
     let tail = 1
     const offsets = [width, 1, -width, -1]
     for (let i = 0; i < tail; i++) {
       let at = queue[i]
-      const dx = (at % width) - target[0],
-        dy = Math.floor(at / width) - target[1]
-      if (dx * dx + dy * dy <= range * range) {
+      if (
+        target &&
+        ((at % width) - target[0]) ** 2 + (Math.floor(at / width) - target[1]) ** 2 <= range * range
+      ) {
         const steps: XY[] = []
         while (at !== root) {
           steps.push([at % width, Math.floor(at / width)])

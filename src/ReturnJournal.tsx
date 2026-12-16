@@ -147,8 +147,7 @@ export function ReturnPages({ pages, idle }: { pages: Chapter[]; idle: boolean }
       </h3>
       {!pages.length && (
         <p>
-          After five quiet minutes or more, highlights from Pip’s adventures will appear here when you
-          return.
+          After five quiet minutes or more, highlights from the valley will appear here when you return.
         </p>
       )}
       {pages.map((page, index) => (

@@ -111,6 +111,7 @@ function mergeFarm(base: Farm | undefined, local: Farm, remote: Farm, conflict: 
     farm.village = {
       enabled: other.village.enabled,
       changed: other.village.changed,
+      life: farm.village?.life ?? other.village.life,
       receipt: farm.village?.receipt,
     }
     farm.elapsed = 0

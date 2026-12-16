@@ -1,5 +1,6 @@
 import { chapters, chapterReady, deliveryFor, correspondents, fragments, floorScenes } from './story'
 import type { Farm } from '../farm'
+import { livingJob } from './agency'
 import { approved, choice, quote } from './village'
 import { borderName, GARDEN_COST, roadside, shareSurplus, tend } from './garden'
 import { betweenTrips, sighting } from './wildlife'
@@ -1190,6 +1191,7 @@ export class Routine {
   plan(): Job {
     const v = this.f.village
     if (!v?.enabled) return this.routine()
+    if (!v.plan || v.plan.version === 2) return livingJob(this.f)
     const plan = v.plan
     const job = plan?.turn === this.f.turn && approved(plan, this.options())
     if (!job || !plan)
@@ -1330,6 +1332,7 @@ export class Routine {
   }
 
   complete(job: Job) {
+    if (this.f.village?.enabled && this.f.village.plan?.version === 2) return job.finish()
     const w = this.w,
       day = w.day
     const [x, y] = job.route.at(-1) ?? [w.x, w.y]

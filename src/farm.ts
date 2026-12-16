@@ -105,8 +105,13 @@ export function advance(f: Farm, now: number): Farm {
     const village = next.village
     if (village?.enabled && village.plan) {
       const { id, turn } = village.plan
-      note(next, villageOutcome(next.world, village.plan))
-      next.village = { enabled: true, changed: village.changed, receipt: { id, turn, outcome } }
+      if (village.plan.version !== 2) note(next, villageOutcome(next.world, village.plan))
+      next.village = {
+        life: village.life,
+        enabled: true,
+        changed: village.changed,
+        receipt: { id, turn, outcome },
+      }
     }
     note(next, outcome)
     // Another decision needs the confirmed result in memory. A long
@@ -121,7 +126,8 @@ export function advance(f: Farm, now: number): Farm {
 export function reward(f: Farm, done: boolean, task: string) {
   const { weeds, broken } = condition(f)
   f.progressAt = f.last
-  if (weeds) note(f, broken ? 'Pip mended the gate and cleared the garden.' : 'Pip cleared the weeds.')
+  if (weeds && !f.village?.enabled)
+    note(f, broken ? 'Pip mended the gate and cleared the garden.' : 'Pip cleared the weeds.')
   if (done) {
     encourage(f)
     note(f, 'Finished “' + task + '” · ' + spells[gardenWeather(f)!].name + ' in the garden.')

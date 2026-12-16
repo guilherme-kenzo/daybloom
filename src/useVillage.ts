@@ -4,13 +4,20 @@ import { invoke } from './bridge'
 import { advance } from './farm'
 import type { Data } from './model'
 import { Routine } from './game/autoplay'
-import { scene, approved, planSchema } from './game/village'
+import { agencyJob, perception } from './game/agency'
+import { focus, names } from './game/residents'
+import { approved, planSchema, type Plan } from './game/village'
 import type { SyncStatus } from './useSync'
 
 export function villageRequest(server: string, farm: number, body: object) {
   return invoke('sync_request', { action: 'village', body: { ...body, server, farm } })
 }
 
+function valid(f: Data['farm'], plan: Plan) {
+  return plan.version === 2
+    ? agencyJob(f, plan)
+    : !f.village?.life && approved(plan, new Routine(f).options())
+}
 const result = z.object({
   state: z.enum(['ready', 'saved', 'limit', 'thinking', 'resting']),
   plan: planSchema.optional(),
@@ -66,6 +73,7 @@ export function useVillage(data: Data, set: Dispatch<SetStateAction<Data>>, sync
             village: {
               enabled: enable,
               changed: Math.max(now, (v?.changed ?? 0) + 1),
+              life: f.village?.life,
               receipt: f.village?.receipt,
             },
           },
@@ -100,7 +108,7 @@ export function useVillage(data: Data, set: Dispatch<SetStateAction<Data>>, sync
       try {
         const payload = pending
           ? { op: 'confirm', receipt: pending }
-          : { op: 'plan', scene: scene(farm, new Routine(farm).options()) }
+          : { op: 'plan', scene: perception(farm) }
         const response = result.parse(await villageRequest(server!, started, payload))
         if (stopped) return
         if (response.state === 'thinking') return later('The valley is thinking…', 2500)
@@ -109,11 +117,7 @@ export function useVillage(data: Data, set: Dispatch<SetStateAction<Data>>, sync
         if (response.state === 'resting')
           return later('The model is resting. Daybloom will retry.', 60000)
         const plan = response.plan
-        if (
-          pending
-            ? response.state !== 'saved'
-            : !plan || plan.turn !== turn || !approved(plan, new Routine(farm).options())
-        )
+        if (pending ? response.state !== 'saved' : !plan || plan.turn !== turn || !valid(farm, plan))
           return later('Waiting for the same farm on all devices.', 30000)
         tell('')
         set((d) => {
@@ -129,7 +133,7 @@ export function useVillage(data: Data, set: Dispatch<SetStateAction<Data>>, sync
           )
             return d
           if (pending) return { ...d, farm: { ...f, village: { ...current, receipt: undefined } } }
-          if (!plan || f.paused || !approved(plan, new Routine(f).options())) return d
+          if (!plan || f.paused || !valid(f, plan)) return d
           return { ...d, farm: { ...f, last: Date.now(), elapsed: 0, village: { ...current, plan } } }
         })
       } catch {
@@ -165,7 +169,7 @@ export function useVillage(data: Data, set: Dispatch<SetStateAction<Data>>, sync
             ? 'Saving memories…'
             : v?.plan
               ? 'In the valley'
-              : 'Pip is thinking…')
+              : names[focus(farm)] + ' is thinking…')
   return { toggle, refresh, checking, server, usage, ready, status, message }
 }
 export type VillageStatus = ReturnType<typeof useVillage>

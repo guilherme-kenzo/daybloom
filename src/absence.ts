@@ -22,7 +22,7 @@ export function recap(last: Visit, f: Farm, now: number): Chapter | null {
   }
   const events = new Map<string, number>()
   for (const { text } of entries) {
-    if (news.some((n) => n.endsWith(text))) continue
+    if (news.some((n) => n.endsWith(text) || n.includes(' · ' + text + ' “'))) continue
     events.set(text, (events.get(text) || 0) + 1)
   }
   const moments = Array.from(events, ([line, n]) => (n > 1 ? line + ' ×' + n : line))

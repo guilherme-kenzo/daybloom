@@ -1,5 +1,6 @@
 import { ReturnPages, type useReturnJournal } from './ReturnJournal'
-import { Village, VillageLink } from './Village'
+import { autonomous, names } from './game/residents'
+import { Village, VillageLink, VillageRoster } from './Village'
 import type { VillageStatus } from './useVillage'
 import { quote } from './game/village'
 import { useRef, useEffect, useState, useMemo } from 'react'
@@ -107,7 +108,7 @@ function Valley({
           const name = region(view.w)
           const { job, f } = view
           const enRoute = view.leg === view.legs[0] && !job.boat && view.walking
-          const target = region({ ...f.world, x: job.tile[0], y: job.tile[1] })
+          const target = region({ ...view.w, x: job.tile[0], y: job.tile[1] })
           const label = f.paused
             ? 'Farm paused'
             : enRoute && name !== target
@@ -279,13 +280,18 @@ export function FarmView({
         />
         <span className="act-lines">
           <small>
-            {idle
-              ? 'Idle · ' + tale.name
-              : w.completedDay === w.day
-                ? 'Lantern Night'
-                : betweenTrips(w)
-                  ? 'A day in the valley'
-                  : tale.name}
+            {autonomous(farm)
+              ? (idle ? 'Idle · ' : '') +
+                names[view.actor] +
+                ' · ' +
+                (farm.village?.plan?.beats[0].goal || 'Living stories')
+              : idle
+                ? 'Idle · ' + tale.name
+                : w.completedDay === w.day
+                  ? 'Lantern Night'
+                  : betweenTrips(w)
+                    ? 'A day in the valley'
+                    : tale.name}
           </small>
           <span ref={step}>{activity}</span>
         </span>
@@ -327,6 +333,7 @@ export function Journal({
 }) {
   const [tab, changeTab] = useState(showMap ? 4 : diary ? 3 : 0)
   const w = farm.world
+  const living = autonomous(farm)
   const chapter = chapters[w.chapter]
   const delivery = deliveryFor(w)
   const { level, earned, needed } = rank(farm)
@@ -382,7 +389,12 @@ export function Journal({
               {Math.min(letters, cargo.length)} of {cargo.length} letters
             </span>
           </div>
-          {letters === 0 && (
+          {living && (
+            <p className="explain">
+              The night post is a classic story. New letters appear in Neighbors → Memory book.
+            </p>
+          )}
+          {!living && letters === 0 && (
             <p className="explain">
               After Lantern Night, Pip will carry mail between the two shores. The first letters from
               each stop will stay here.
@@ -404,7 +416,7 @@ export function Journal({
               </article>
             ))}
           <h3>Gran’s route</h3>
-          {w.chapter === 0 && (
+          {!living && w.chapter === 0 && (
             <p className="explain">Pip’s first clue is tucked away at the farm well.</p>
           )}
           {chapters.slice(0, w.chapter).map((ch) => (
@@ -436,7 +448,7 @@ export function Journal({
               {farm.friendship} visits
             </span>
           </div>
-          {betweenTrips(w) && (
+          {!living && betweenTrips(w) && (
             <div className="local-day">
               <Pixel name="bud" size={22} />
               <div>
@@ -452,72 +464,76 @@ export function Journal({
             </div>
           )}
           <VillageLink farm={farm} open={() => changeTab(2)} />
-          <div className="story-card">
-            <div className="story-heading">
-              <Item id={chapter ? 31 : 29} />
-              <div>
-                <small>
-                  {chapter
-                    ? 'Chapter ' + (w.chapter + 1) + ' of ' + chapters.length
-                    : 'Ferry route · ' + (w.stats.shipments || 0) + ' shipments'}
-                </small>
-                <strong>{title}</strong>
-              </div>
-            </div>
-            <p>{tale}</p>
-            <div className="story-action">
-              <i className="online" />
-              {farm.paused ? 'Farm paused' : activity}
-            </div>
-            {chapter ? (
-              chapter.goals.map(([id, name, total]) => (
-                <div key={id} className="story-line">
-                  <span>{name}</span>
-                  <strong>
-                    {Math.min(w.stats[id] || 0, total)} / {total}
-                  </strong>
+          {living ? (
+            <VillageRoster farm={farm} />
+          ) : (
+            <div className="story-card">
+              <div className="story-heading">
+                <Item id={chapter ? 31 : 29} />
+                <div>
+                  <small>
+                    {chapter
+                      ? 'Chapter ' + (w.chapter + 1) + ' of ' + chapters.length
+                      : 'Ferry route · ' + (w.stats.shipments || 0) + ' shipments'}
+                  </small>
+                  <strong>{title}</strong>
                 </div>
-              ))
-            ) : showReply ? (
-              <div className="story-line">
-                <span>{title}</span>
-                <strong>Delivered</strong>
               </div>
-            ) : w.stats.parcel ? (
-              <>
-                {['Packed at Bramble Market', delivery.errand, delivery.action].map((v, i) => (
-                  <div key={i} className="story-line">
-                    <span>{v}</span>
-                    <strong>{i === 0 || (i === 1 && w.stats.errand) ? '✓' : '·'}</strong>
+              <p>{tale}</p>
+              <div className="story-action">
+                <i className="online" />
+                {farm.paused ? 'Farm paused' : activity}
+              </div>
+              {chapter ? (
+                chapter.goals.map(([id, name, total]) => (
+                  <div key={id} className="story-line">
+                    <span>{name}</span>
+                    <strong>
+                      {Math.min(w.stats[id] || 0, total)} / {total}
+                    </strong>
                   </div>
-                ))}
-              </>
-            ) : (
-              delivery.cost.map(([id, total]) => (
-                <div className="story-line" key={id}>
-                  <span>{items[id]}</span>
-                  <strong>
-                    {Math.min(w.bag[id], total)} / {total}
-                  </strong>
+                ))
+              ) : showReply ? (
+                <div className="story-line">
+                  <span>{title}</span>
+                  <strong>Delivered</strong>
                 </div>
-              ))
-            )}
-          </div>
+              ) : w.stats.parcel ? (
+                <>
+                  {['Packed at Bramble Market', delivery.errand, delivery.action].map((v, i) => (
+                    <div key={i} className="story-line">
+                      <span>{v}</span>
+                      <strong>{i === 0 || (i === 1 && w.stats.errand) ? '✓' : '·'}</strong>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                delivery.cost.map(([id, total]) => (
+                  <div className="story-line" key={id}>
+                    <span>{items[id]}</span>
+                    <strong>
+                      {Math.min(w.bag[id], total)} / {total}
+                    </strong>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
           <div className="garden-note">
             <Pixel name={spell === 'shower' ? 'can' : 'sprout'} size={30} />
             <div>
               <strong>{spell ? spells[spell].name : 'A little help for the garden'}</strong>
               <p>
                 {spell && spells[spell].detail + ' '}Finishing a new task helps the garden for 20
-                minutes. Another one renews that time. Pip looks after the farm while you rest.
+                minutes. Another one renews that time.
               </p>
             </div>
           </div>
           <p className="explain">
-            Level {level} · {earned} of {needed} XP. Pip earns 1 XP for each craft practiced that day, 2
-            XP at bedtime and 3 XP for finishing a chapter.
+            Level {level} · {earned} of {needed} XP. Pip earns 1 XP for each craft practiced that day
+            {living ? '.' : ', 2 XP at bedtime and 3 XP for finishing a chapter.'}
           </p>
-          {w.chapter === 8 || w.stats.borders || w.stats.gardenFund ? (
+          {!living && (w.chapter === 8 || w.stats.borders || w.stats.gardenFund) ? (
             <>
               <h3>Village garden</h3>
               <p className="explain">
@@ -541,33 +557,38 @@ export function Journal({
               </div>
             </>
           ) : null}
-          <h3>Farm shop</h3>
-          {upgrades.map((item, i) => {
-            const owned = farm.upgrades.includes(item.id)
-            return (
-              <div className="shop-row" key={item.id}>
-                <Pixel name={(['cat', 'bee', 'golden'] as const)[i]} size={31} />
-                <div>
-                  <strong>{item.name}</strong>
-                  <small>{item.effect}</small>
-                </div>
-                <button
-                  className="subtle"
-                  disabled={owned || farm.coins < item.price}
-                  onClick={() => buy(item.id)}
-                >
-                  {owned ? (
-                    'Owned'
-                  ) : (
-                    <>
-                      <Pixel name="coin" size={16} />
-                      {item.price}
-                    </>
-                  )}
-                </button>
-              </div>
-            )
-          })}
+          {!living && (
+            <>
+              {' '}
+              <h3>Farm shop</h3>
+              {upgrades.map((item, i) => {
+                const owned = farm.upgrades.includes(item.id)
+                return (
+                  <div className="shop-row" key={item.id}>
+                    <Pixel name={(['cat', 'bee', 'golden'] as const)[i]} size={31} />
+                    <div>
+                      <strong>{item.name}</strong>
+                      <small>{item.effect}</small>
+                    </div>
+                    <button
+                      className="subtle"
+                      disabled={owned || farm.coins < item.price}
+                      onClick={() => buy(item.id)}
+                    >
+                      {owned ? (
+                        'Owned'
+                      ) : (
+                        <>
+                          <Pixel name="coin" size={16} />
+                          {item.price}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )
+              })}
+            </>
+          )}
         </>
       )}
       {tab === 1 && (
@@ -617,6 +638,7 @@ export function Journal({
       )}
       {tab === 2 && <Village farm={farm} service={village} />}
       {tab === 2 &&
+        !living &&
         people.map((p, i) => (
           <div key={p.name} className="neighbor-row">
             <span className="neighbor-art" style={iconStyle('people', 12 + i)} />
@@ -634,7 +656,7 @@ export function Journal({
             </div>
           </div>
         ))}
-      {tab === 2 && letters > 0 && (
+      {tab === 2 && !living && letters > 0 && (
         <>
           <h3>Across the sound</h3>
           {correspondents.map((p, i) =>
