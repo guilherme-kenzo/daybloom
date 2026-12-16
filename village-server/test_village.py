@@ -5,9 +5,8 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import numpy as np
-
-from director import CAST, CRAFTS, Director, describe, complete
-from memory import Store, DIM, pack
+from director import CAST, CRAFTS, Director, complete, describe
+from memory import DIM, Store, pack, recall_scores
 from server import Village
 
 
@@ -33,6 +32,13 @@ def vectors(texts):
     for row, text in zip(data, texts):
         row[int("trout" in text)] = 1
     return data
+
+
+def memory_row(turn, text, x, y, actor="Ollie", farm=1):
+    # The "trout" query points along axis 1.
+    row = np.zeros(DIM, np.float32)
+    row[:2] = (x, y)
+    return (farm, turn, actor, text, pack(row))
 
 
 def answer(name, args):
@@ -134,6 +140,65 @@ class VillageTest(unittest.TestCase):
                 )
         self.assertIn("trout", self.db.recall(1, "Ollie", "trout", 1100))
         self.assertNotIn("trout", self.db.recall(1, "Kit", "trout", 1100))
+
+    def test_recency_bonus_tapers_even_for_negative_similarities(self):
+        newer = np.array([0, 1, 12, 24, 1000])
+        scores = recall_scores(np.full(len(newer), -0.2), newer)
+        self.assertTrue(np.all(np.diff(scores) < 0))
+        self.assertAlmostEqual(scores[0], -0.12)
+        self.assertAlmostEqual(scores[2], -0.16)
+        self.assertGreater(scores[-1], -0.2)
+
+    def test_recent_near_match_wins_last_slot_across_batches(self):
+        # The older hint has a slightly higher cosine (0.625 vs 0.6).
+        # It falls at the start of the second batch in newest-first order.
+        rows = [
+            memory_row(0, "river promise", 0, 1),
+            memory_row(1, "fishing spot", 1, 3),
+            memory_row(2, "older hint", 10, 8),
+            *(memory_row(i, "unrelated", 1, 0) for i in range(3, 1024)),
+            memory_row(1024, "new hint", 4, 3),
+            memory_row(1025, "supper", 1, 0),
+            memory_row(1026, "home", 1, 0),
+        ]
+        with self.db.open() as db, db:
+            db.executemany(
+                "INSERT INTO memories(farm,turn,actor,text,vector) VALUES (?,?,?,?,?)",
+                rows,
+            )
+        self.assertEqual(
+            self.db.recall(1, "Ollie", "trout", 1027),
+            ["home", "supper", "river promise", "fishing spot", "new hint"],
+        )
+
+    def test_recency_counts_only_this_actors_eligible_memories(self):
+        # Large gaps in global IDs and turn numbers are just one step
+        # between consecutive entries in Ollie's personal history.
+        rows = [memory_row(900, "older", 10, 8)]
+        for i in range(100):
+            rows.extend(
+                [
+                    memory_row(i, "other farm", 0, 1, farm=2),
+                    memory_row(i, "other actor", 0, 1, actor="Kit"),
+                    memory_row(1000 + i, "future", 0, 1),
+                ]
+            )
+        rows.extend(
+            [
+                memory_row(1, "newer", 4, 3),
+                memory_row(901, "evening", 1, 0),
+                memory_row(902, "night", 1, 0),
+            ]
+        )
+        with self.db.open() as db, db:
+            db.executemany(
+                "INSERT INTO memories(farm,turn,actor,text,vector) VALUES (?,?,?,?,?)",
+                rows,
+            )
+        self.assertEqual(
+            self.db.recall(1, "Ollie", "trout", 1000),
+            ["night", "evening", "older", "newer"],
+        )
 
     def test_unavailable_embedding_never_skips_to_model(self):
         self.embed.side_effect = TimeoutError

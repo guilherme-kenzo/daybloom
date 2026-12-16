@@ -5,10 +5,26 @@ This optional single-workspace service makes all character decisions on a Linux 
 ## The path of a turn
 
 1. A visible, synced client sends the farm identity, turn, clock, weather, places, current chapter, crop counts, relationships and legal jobs. Movement within a job is animation. An idle foreground window continues playing. A closed or backgrounded client starts no new scenes.
-2. The server reads the acting character's `souls/<name>/SOUL.md` for every decision. [Ollama embeddings](https://docs.ollama.com/api/embed) run on loopback with [EmbeddingGemma](https://ollama.com/library/embeddinggemma). A cosine search over the actor's past in this farm takes the two most recent events and fills the remaining places with semantic matches, up to five. The query includes the current speaker, words and location when applicable. Embeddings are 768-dimensional, quantized for storage, and searched in bounded batches. Changing the embedder requires reindexing the archive.
+2. The server reads the acting character's `souls/<name>/SOUL.md` for every decision. [Ollama embeddings](https://docs.ollama.com/api/embed) run on loopback with [EmbeddingGemma](https://ollama.com/library/embeddinggemma). The [memory search](#memory-search) brings back up to five events. The query includes the current speaker, words and location when applicable. Embeddings are 768-dimensional, quantized for storage, and searched in bounded batches. Changing the embedder requires reindexing the archive.
 3. [Inkling 2 Mini](https://openrouter.ai/thinkingmachines/inkling-2-mini) receives that perspective and a restricted set of [functions](https://openrouter.ai/docs/guides/features/tool-calling). A meeting gives the other character a reply. On other turns a rotating neighbor can contribute to the long table or correspond with another resident. Each response requires its own call. No planner text, task logs, chat history, Codex credentials, shell or MCP tools are part of the model interface.
 4. The service persists each valid choice. A second device reuses the same farm and turn. The client checks action names and participants again and executes only game code, including all prices, quest gates and rewards. A lost response after a saved decision is safe to retry. An interruption between the provider charging for a call and the server saving it can still incur a repeat charge.
 5. The completed job produces a durable receipt in the synchronized farm. Confirmation stores all participants' memories and the outcome in one SQLite transaction. Recording an already confirmed receipt has no effect. The next paid scene waits for sync. The archive can be read in **Farm journal → Neighbors**. An exported planner backup contains the current scene and receipt only. Back up the server separately.
+
+## Memory search
+
+The two latest entries stay in the prompt for continuity. The other three places go to the strongest remaining matches, ranked by `cosine similarity + 0.08 / (1 + newer / 12)`. Ties favor the most recently recorded entry.
+
+`newer` counts memories recorded after this one for the same character and farm, considering only turns before the current decision. With 12 newer entries the bonus is 0.04. With 36 it is 0.02. Time away from the game and other characters' activities have no effect. All entries stay searchable, so an old promise can still outrank a recent chore.
+
+### Future TODOs
+
+- [ ] Record emotional importance from each participant’s perspective and consider it in recall.
+- [ ] Let characters reflect on past experiences and retrieve those reflections with links to the original events.
+- [ ] Consolidate recurring experiences into summaries while preserving the original history.
+- [ ] Model gradual forgetting and the effect of revisiting a memory on later recall.
+- [ ] Let experiences shape personality over time while preserving the original `SOUL.md`.
+- [ ] Track each character’s beliefs and opinions about others, including changes of mind.
+- [ ] Give characters long-term personal goals and let them reconsider those goals as events unfold.
 
 ## Install for one workspace
 

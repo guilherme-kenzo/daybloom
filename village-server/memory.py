@@ -11,6 +11,10 @@ import numpy as np
 
 EMBEDDER = "embeddinggemma"
 DIM = 768
+RECALL_LIMIT = 5
+CONTINUITY_SLOTS = 2
+RECENCY_BONUS = 0.08
+HALF_BONUS_AFTER = 12
 
 
 def embed(texts):
@@ -40,6 +44,12 @@ def pack(row):
         .astype(np.int8)
         .tobytes()
     )
+
+
+def recall_scores(cosines, newer):
+    """Rank by relevance with a bounded bonus for recently recorded events."""
+    # Add to the cosine so older negative matches never gain an advantage.
+    return cosines + RECENCY_BONUS / (1 + newer / HALF_BONUS_AFTER)
 
 
 class Limit(Exception):
@@ -112,29 +122,32 @@ class Store:
 
     def recall(self, farm, actor, context, before):
         query = self.vectors(["task: search result | query: " + context])[0]
-        # Exact cosine search over this character's past, bounded working set.
-        # Keep the two most recent events even if an older match is stronger.
         best = []
         recent = []
+        seen = 0
         with self.open() as db:
             rows = db.execute(
                 "SELECT id,vector FROM memories WHERE farm=? AND actor=? AND turn<? ORDER BY id DESC",
                 (farm, actor, before),
             )
             while batch := rows.fetchmany(1024):
+                # Count newer eligible memories across batches. Global ID gaps
+                # include other actors, and turns can arrive out of order.
+                newer = np.arange(seen, seen + len(batch))
+                seen += len(batch)
                 if not recent:
-                    recent = [i for i, _ in batch[:2]]
+                    recent = [i for i, _ in batch[:CONTINUITY_SLOTS]]
                 matrix = (
                     np.frombuffer(b"".join(v for _, v in batch), np.int8)
                     .reshape(-1, DIM)
                     .astype(np.float32)
                 )
-                scores = unit(matrix) @ query
+                scores = recall_scores(unit(matrix) @ query, newer)
                 best = sorted(
                     best + [(float(s), r[0]) for s, r in zip(scores, batch)],
                     reverse=True,
-                )[:5]
-            keys = list(dict.fromkeys(recent + [i for _, i in best]))[:5]
+                )[:RECALL_LIMIT]
+            keys = list(dict.fromkeys(recent + [i for _, i in best]))[:RECALL_LIMIT]
             return [
                 db.execute("SELECT text FROM memories WHERE id=?", (i,)).fetchone()[0]
                 for i in keys
