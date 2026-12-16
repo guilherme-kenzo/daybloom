@@ -4,11 +4,13 @@ This optional single-workspace service makes all character decisions on a Linux 
 
 ## The path of a turn
 
-1. A visible, synced client sends the farm identity, turn, clock, weather, places, current chapter, crop counts, relationships and legal jobs. Movement within a job is animation. An idle foreground window continues playing. A closed or backgrounded client starts no new scenes.
-2. The server reads the acting character's `souls/<name>/SOUL.md` for every decision. [Ollama embeddings](https://docs.ollama.com/api/embed) run on loopback with [EmbeddingGemma](https://ollama.com/library/embeddinggemma). The [memory search](#memory-search) brings back up to five events. The query includes the current speaker, words and location when applicable. Embeddings are 768-dimensional, quantized for storage, and searched in bounded batches. Changing the embedder requires reindexing the archive.
-3. [Inkling 2 Mini](https://openrouter.ai/thinkingmachines/inkling-2-mini) receives that perspective and a restricted set of [functions](https://openrouter.ai/docs/guides/features/tool-calling). A meeting gives the other character a reply. On other turns a rotating neighbor can contribute to the long table or correspond with another resident. Each response requires its own call. No planner text, task logs, chat history, Codex credentials, shell or MCP tools are part of the model interface.
-4. The service persists each valid choice. A second device reuses the same farm and turn. The client checks action names and participants again and executes only game code, including all prices, quest gates and rewards. A lost response after a saved decision is safe to retry. An interruption between the provider charging for a call and the server saving it can still incur a repeat charge.
-5. The completed job produces a durable receipt in the synchronized farm. Confirmation stores all participants' memories and the outcome in one SQLite transaction. Recording an already confirmed receipt has no effect. The next paid scene waits for sync. The archive can be read in **Farm journal → Neighbors**. An exported planner backup contains the current scene and receipt only. Back up the server separately.
+1. A visible, synced client selects the earliest personal clock and sends a version 2 perception. This includes the setting, places, the acting resident’s own belongings, goal, contacts, messages and offers, shared garden, barn, market, public notices and legal function arguments. A hidden or closed app starts no new scenes.
+2. The host reads that resident’s `souls/<name>/SOUL.md` and searches their memories before each inference, including retries. [Ollama embeddings](https://docs.ollama.com/api/embed) run on loopback with [EmbeddingGemma](https://ollama.com/library/embeddinggemma). Embeddings use 768 dimensions, quantized storage and bounded batches. Changing the embedder requires reindexing the archive.
+3. [Inkling 2 Mini](https://openrouter.ai/thinkingmachines/inkling-2-mini) selects one [function](https://openrouter.ai/docs/guides/features/tool-calling) and supplies its exact arguments, a goal, a line and the pace. A resident can retain or change their goal. Normal intervals are 30, 60 or 120 valley minutes. Sleep takes 360. Each day spans 06:00 through midnight. Ties use stable cast order. There are no assigned replies or quotas. The world has no access to planner text, task logs, chat history, Codex credentials, shell or MCP tools.
+4. The server persists the validated function by farm and turn. A second device reuses it. The client checks the actor, turn, resources, path and parameters again before applying the effect. Cash and goods transfer directly. Offers put one item in escrow, returned on refusal or withdrawal. Fields grow at dawn, without automatic meals, gifts, debt relief or chapter rewards. Personal clocks advance to the next due time. The farm stores the whole settlement alongside the original Pip inventory.
+5. A synchronized receipt precedes the next paid decision. Confirmation writes the actor's memory and any recipient's separate recollection in one SQLite transaction. A private goal stays with its owner. An addressed line enters the recipient's inbox. The most recent five incoming messages and four public notices fit in current perception. History remains searchable in the server database. Repeating a confirmation is safe. An interruption between a provider charge and saving the choice may still incur another charge.
+
+Upgrade this service and every synced app together. The endpoint stays at `/v1/village`. An issued 0.11 plan can finish once and older memories stay readable. The service declines new 0.11 planning requests. Back up both the planner (current settlement and pending work) and the village database (full history and metering).
 
 ## Memory search
 
@@ -24,7 +26,7 @@ The two latest entries stay in the prompt for continuity. The other three places
 - [ ] Model gradual forgetting and the effect of revisiting a memory on later recall.
 - [ ] Let experiences shape personality over time while preserving the original `SOUL.md`.
 - [ ] Track each character’s beliefs and opinions about others, including changes of mind.
-- [ ] Give characters long-term personal goals and let them reconsider those goals as events unfold.
+- [x] Give characters long-term personal goals and let them reconsider those goals as events unfold.
 
 ## Install for one workspace
 
@@ -62,6 +64,6 @@ Use a persistent user manager on an unattended host. The service makes no schedu
 
 ## Testing and recovery
 
-Run `python3 -m unittest discover -s village-server` at the repository root for offline tests. The opt-in `DAYBLOOM_LIVE_CONNECTION=/path/to/sync-connection.json npx tsx scripts/check-village.ts` uses paid calls for three synthetic turns through the actual HTTPS proxy. It writes a separate village history and never writes the planner.
+Run `python3 -m unittest discover -s village-server` at the repository root for offline tests. The opt-in `DAYBLOOM_LIVE_CONNECTION=/path/to/sync-connection.json npx tsx scripts/check-village.ts` uses paid calls for ten synthetic turns through the actual HTTPS proxy. It writes a separate village history and never writes the planner.
 
 The database is `~/.local/share/daybloom-village/village.sqlite`. The backup timer keeps two daily local snapshots named `latest.sqlite` and `previous.sqlite`. Keep an encrypted copy elsewhere for disk failure. To restore, pause the farm, stop the service, preserve the current database and any WAL/SHM companions in a separate directory, copy the verified snapshot as `village.sqlite` with mode 0600, and restart. Check the last turn against the workspace before resuming. Never delete a pending receipt to make an inconsistent restore look successful.

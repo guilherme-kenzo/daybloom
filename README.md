@@ -78,9 +78,13 @@ The lower left of the scene shows the current story and activity. Click the seas
 
 ### Living stories
 
-Update all synced devices to 0.11 or later, then open **Farm journal → Neighbors → Living stories**. Older versions pause sync when the farm gains character state. This optional mode needs a [village server](village-server/README.md) at your workspace’s HTTPS origin. It starts off to avoid unexpected paid calls.
+Update the village server and all synced devices to 0.12 or later, then open **Farm journal → Neighbors → Living stories**. Older versions pause sync when the farm gains character state. This optional mode needs a [village server](village-server/README.md) at your workspace’s HTTPS origin. It starts off to avoid unexpected paid calls.
 
-Pip picks a real farm action. A friend may answer in person, exchange letters with a neighbor or help prepare a shared supper. Select someone in **Memory book** to see their history and expand **Memories recalled** to read the context behind a choice. A shared scene has two or three decisions. Each uses Inkling 2 Mini through OpenRouter and searches that character’s memories on the server. The app shows today's request count and reported cost. Planning tasks and Ask Pip conversations stay separate.
+Pip and the other eight residents each own a pack, coins, energy, a goal and a schedule. The camera and map follow whoever is acting. **Farm journal → Overview** shows residents in order of their next decision. Expand a name to see their belongings and any open sale. Scroll to the market to inspect stock and the public noticeboard. Classic chapters, scripted visits and the companion shop pause during Living stories.
+
+Each turn, one resident chooses a function, its arguments, a personal goal, words and the interval until their next decision. They may walk away from ripe crops, change plans, publish an invitation, keep a letter private or decline a sale. The seller sets aside the item until the buyer accepts, declines or the seller withdraws. The market trades from its own stock and till. A shortage can last indefinitely.
+
+Select someone in **Farm journal → Neighbors → Memory book** and expand **Memories recalled** to read the context behind a choice. Each decision uses Inkling 2 Mini through OpenRouter and searches that character’s memories on the server. A listener receives a memory and decides independently how to act on their own turn. The app shows today's request count and reported cost. Planning tasks and Ask Pip conversations stay separate.
 
 A visible idle window continues at the usual pace. While closed or disconnected the farm can finish its current action, then waits for the server. Reopening never queues paid actions for the missed hours. Use **Pause farm** to rest or turn off Living stories to return to classic autoplay. The memory book remains available.
 
