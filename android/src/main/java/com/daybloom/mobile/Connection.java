@@ -55,12 +55,21 @@ final class Connection {
         return new String(out.toByteArray(),UTF_8);
     }
 
+    static String villageKey(String server,String token) throws GeneralSecurityException {
+        String context="daybloom-village-v1:"+server+":"+token;
+        byte[] digest=MessageDigest.getInstance("SHA-256").digest(context.getBytes(UTF_8));
+        StringBuilder derived=new StringBuilder();
+        for(byte b:digest) derived.append(String.format(Locale.ROOT,"%02x",b&0xff));
+        return derived.toString();
+    }
+
     private static JSONObject post(JSONObject c,String action,JSONObject body) throws Exception {
         URL url=new URI(c.getString("url")+"/v1/"+action).toURL();
         if(!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo()!=null || url.getQuery()!=null || url.getRef()!=null)
             throw new IOException("Use an HTTPS URL without credentials, query or fragment.");
         String token=c.getString("token");
         if(!token.matches("[!-~]{32,256}")) throw new IOException("Enter the full access token.");
+        if(action.equals("village")) token=villageKey(c.getString("server"),token);
         HttpsURLConnection http=(HttpsURLConnection)url.openConnection();
         try {
             if(action.equals("pair") || c.has("certificate")) {
@@ -165,7 +174,7 @@ final class Connection {
         if(method.equals("sync_request")){
             String action=args.getString("action");
             JSONObject body=args.getJSONObject("body");
-            if(cfg==null || !(action.equals("read")||action.equals("write")) || !cfg.getString("server").equals(body.getString("server")))
+            if(cfg==null || !(action.equals("read")||action.equals("write")||action.equals("village")) || !cfg.getString("server").equals(body.getString("server")))
                 throw new IOException("The sync connection has changed.");
             return post(cfg,action,body);
         }

@@ -1,5 +1,6 @@
 import { chapters, chapterReady, deliveryFor, correspondents, fragments, floorScenes } from './story'
 import type { Farm } from '../farm'
+import { approved, choice, quote } from './village'
 import { borderName, GARDEN_COST, roadside, shareSurplus, tend } from './garden'
 import { betweenTrips, sighting } from './wildlife'
 import {
@@ -41,11 +42,13 @@ import {
 // A job has one destination and one outcome. The header follows this exact
 // route, while offline catch-up commits the outcome without drawing any frames.
 export interface Job {
+  waiting?: boolean
   label: string
   boat?: boolean
   bird?: ReturnType<typeof sighting>
   harvest?: number
   line?: string
+  contact?: string
   tile: XY
   route: XY[]
   walk: number
@@ -180,7 +183,7 @@ export class Routine {
       path,
     )
   }
-  private garden(): Job | undefined {
+  private garden(mode?: 'sow' | 'water' | 'pick'): Job | undefined {
     const w = this.w,
       f = this.f
     const beds = Object.entries(w.plots)
@@ -196,7 +199,7 @@ export class Routine {
     const harvest =
       w.day === 1 ? ripe[0] : ripe.sort(([, a], [, b]) => (a.tended ?? 0) - (b.tended ?? 0))[0]
     const dry = beds.find(([, p]) => p.crop >= 0 && !ready(p) && !p.wet)
-    if (empty && w.seeds.some(Boolean)) {
+    if ((!mode || mode === 'sow') && empty && w.seeds.some(Boolean)) {
       const [id, p] = empty
       const rotation = [3, 0, 2, 1, 3, 4, 0, 2]
       const pending = [3, 0, 1, 2, 4].find((i) => {
@@ -223,7 +226,10 @@ export class Routine {
         3,
       )
     }
-    if (dry && (!harvest || dist(dry[0]) <= 1.5 || shift(w) % 4 === 3)) {
+    if (
+      dry &&
+      (mode === 'water' || (!mode && (!harvest || dist(dry[0]) <= 1.5 || shift(w) % 4 === 3)))
+    ) {
       if (!w.water)
         return this.job(
           [19, 15],
@@ -262,7 +268,7 @@ export class Routine {
         2,
       )
     }
-    if (harvest) {
+    if (harvest && (!mode || mode === 'pick')) {
       const [id, p] = harvest,
         crop = p.crop
       const basket = this.job(
@@ -286,6 +292,7 @@ export class Routine {
       basket.harvest = crop
       return basket
     }
+    if (mode) return
     if (!beds.length) {
       return this.job(
         [16, 18],
@@ -414,7 +421,10 @@ export class Routine {
         w.bonds[i] += gift === p.likes ? 4 : 2
         return 'Gave ' + p.name + ' ' + items[gift].toLowerCase() + '.'
       }
-      return p.name + ' · “' + p.lines[(w.day + i) % p.lines.length] + '”'
+      const answer = this.f.village?.plan?.beats[1]
+      return answer?.actor === p.name
+        ? quote(answer)
+        : p.name + ' · “' + p.lines[(w.day + i) % p.lines.length] + '”'
     })
     job.line = p.name + ' · “' + p.lines[(w.day + i) % p.lines.length] + '”'
     return job
@@ -562,8 +572,10 @@ export class Routine {
   private scene(tile: XY, label: string, icon: number, line: string, effect: () => void) {
     const job = this.job(tile, label, icon, () => {
       effect()
-      record(this.w, line)
-      return line
+      const answer = this.f.village?.plan?.beats[1]
+      const text = answer && line.startsWith(answer.actor + ' ·') ? quote(answer) : line
+      record(this.w, text)
+      return text
     })
     job.line = line
     return job
@@ -1096,7 +1108,108 @@ export class Routine {
     job.bird = bird
     return job
   }
+  // Expose only actions that can actually run here. Story hand-offs,
+  // sleep and travel remain ordered. Each candidate is a real job closure.
+  options(): Job[] {
+    const w = this.w,
+      next = this.routine()
+    const jobs = [next]
+    const add = (job?: Job) => {
+      if (
+        job &&
+        job.label !== 'Finding a path home' &&
+        !jobs.some((j) => choice(j).action === choice(job).action)
+      )
+        jobs.push(job)
+    }
+    if (w.room === 6 && next.label.startsWith('Cooking ') && !(w.chapter === 4 && !w.stats.packed)) {
+      for (const r of recipes)
+        if (
+          r.place === 'Kitchen' &&
+          w.bag[r.id] < 4 &&
+          r.cost.every(([id, n]) => w.bag[id] - n >= this.promised(id))
+        )
+          add(this.make(r.id))
+    }
+    if (
+      !w.room &&
+      !next.boat &&
+      w.stats.home !== w.day &&
+      !w.stats.parcel &&
+      !w.stats.returnDock &&
+      !w.stats.outbound
+    ) {
+      // One unhurried social detour per day. Keep the rest of the day open
+      // for the chapter even if Pip always prefers calling on friends.
+      if (
+        w.collected === w.day &&
+        w.stats.callDay !== w.day &&
+        w.chapter >= 2 &&
+        !next.line &&
+        w.time < 1080 &&
+        !betweenTrips(w)
+      ) {
+        const friends = townsfolk(w)
+        for (const i of [w.day % 4, (w.day + 1) % 4]) {
+          if (w.talked[i] === w.day) continue
+          const friend = people[i].name,
+            { x, y } = friends[i]
+          const job = this.job([x, y], 'Catching up with ' + friend, 19, () => {
+            w.stats.callDay = w.day
+            this.greet(i)
+            return 'Stopped for a chat with ' + friend + '.'
+          })
+          job.contact = friend
+          add(job)
+        }
+      }
+      if (/^(Planting .* seeds|Watering |Harvesting |Refilling )/.test(next.label)) {
+        for (const kind of ['sow', 'water', 'pick'] as const) add(this.garden(kind))
+      } else if (
+        w.chapter >= 3 &&
+        choice(next).contact &&
+        /^(Filling |Sharing |Visiting )/.test(next.label)
+      ) {
+        for (let i = 0; i < 4; i++) if (w.talked[i] !== w.day) add(this.visit(i))
+      } else if (
+        !next.line &&
+        w.collected === w.day &&
+        w.stats.market !== w.day &&
+        !betweenTrips(w) &&
+        w.chapter >= 3 &&
+        w.chapter !== 5 &&
+        w.chapter !== 7 &&
+        shift(w) % 3 === 1
+      ) {
+        if (w.bag[14] < 6) add(this.gather(['bush']))
+        if (w.bag[13] + w.bag[26] < 6) add(this.fish())
+      }
+    }
+    return jobs
+  }
   plan(): Job {
+    const v = this.f.village
+    if (!v?.enabled) return this.routine()
+    const plan = v.plan
+    const job = plan?.turn === this.f.turn && approved(plan, this.options())
+    if (!job || !plan)
+      return {
+        waiting: true,
+        label: plan ? 'Waiting for the valley to sync' : 'Pip is thinking',
+        tile: [this.w.x, this.w.y],
+        route: [],
+        walk: 0,
+        duration: 30000,
+        tool: 0,
+        icon: 19,
+        finish: () => {
+          throw new Error('Waiting for a village decision.')
+        },
+      }
+    job.line = quote(plan.beats[0])
+    return job
+  }
+  private routine(): Job {
     const w = this.w,
       s = w.stats
     if (w.room === 6) return this.cottage()

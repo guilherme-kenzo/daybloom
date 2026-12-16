@@ -1,6 +1,6 @@
 [package]
 name = "daybloom"
-version = "0.10.1"
+version = "0.11.0"
 description = "A cozy task companion"
 edition = "2021"
 rust-version = "1.82"
@@ -11,6 +11,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde_json = "1"
+sha2 = "0.11"
+hex = "0.4"
 serde = { version = "1", features = ["derive"] }
 daybloom-pip-core = { path = "../pip-server/core" }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }

@@ -1,4 +1,7 @@
 import { ReturnPages, type useReturnJournal } from './ReturnJournal'
+import { Village, VillageLink } from './Village'
+import type { VillageStatus } from './useVillage'
+import { quote } from './game/village'
 import { useRef, useEffect, useState, useMemo } from 'react'
 import {
   Maximize,
@@ -89,7 +92,18 @@ function Valley({
         try {
           painter.paint(now)
           if (!prevView) el.dataset.painted = 'true'
-          if (caption.current) caption.current.hidden = !(view.bubble && view.job.line && view.leg.main)
+          if (caption.current) {
+            const beats = view.f.village?.plan?.beats
+            if (beats && view.bubble) {
+              const t = Math.max(
+                0,
+                view.f.elapsed + (view.f.paused ? 0 : Date.now() - view.f.last) - view.job.walk,
+              )
+              const line = quote(beats[Math.floor(t / 14000) % beats.length])
+              if (caption.current.textContent !== line) caption.current.textContent = line
+            }
+            caption.current.hidden = !(view.bubble && view.job.line && view.leg.main)
+          }
           const name = region(view.w)
           const { job, f } = view
           const enRoute = view.leg === view.legs[0] && !job.boat && view.walking
@@ -297,12 +311,14 @@ function Item({ id }: { id: number }) {
   return <span className="pack-icon" style={iconStyle(sheet, index)} />
 }
 export function Journal({
+  village,
   visits,
   diary,
   farm,
   buy,
   showMap,
 }: {
+  village: VillageStatus
   farm: Farm
   buy: (id: string) => void
   visits: ReturnType<typeof useReturnJournal>
@@ -435,6 +451,7 @@ export function Journal({
               </div>
             </div>
           )}
+          <VillageLink farm={farm} open={() => changeTab(2)} />
           <div className="story-card">
             <div className="story-heading">
               <Item id={chapter ? 31 : 29} />
@@ -598,6 +615,7 @@ export function Journal({
           )}
         </>
       )}
+      {tab === 2 && <Village farm={farm} service={village} />}
       {tab === 2 &&
         people.map((p, i) => (
           <div key={p.name} className="neighbor-row">

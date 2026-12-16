@@ -53,6 +53,7 @@ import { Radio } from './Radio'
 import { GoalEditor, Modal, ProjectEditor, SearchTasks, Settings, TaskEditor } from './Dialogs'
 import { Assistant } from './Assistant'
 import { Routine } from './game/autoplay'
+import { useVillage } from './useVillage'
 
 type Panel =
   'settings' | 'search' | 'assistant' | 'journal' | 'map' | 'returns' | 'goal' | Task | Project | null
@@ -105,6 +106,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
       pickProject('*')
   })
   const scroller = useRef<HTMLElement>(null)
+  const village = useVillage(data, set, sync)
   const today = day(new Date(data.farm.last))
   const { tasks, projects, board, farm } = data
   const visits = useReturnJournal(farm)
@@ -666,6 +668,7 @@ function App({ initial, checkpoint }: { initial: Data; checkpoint?: unknown }) {
         >
           {(panel === 'journal' || panel === 'map' || panel === 'returns') && (
             <Journal
+              village={village}
               visits={visits}
               diary={panel === 'returns'}
               farm={farm}

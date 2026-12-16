@@ -53,6 +53,7 @@ export function useSync(data: Data, initial: unknown, blocked: boolean, install:
     data.customStations,
     data.volume,
     farm.paused,
+    farm.village,
     farm.turn,
     farm.upgrades,
     farm.world,
@@ -76,8 +77,8 @@ export function useSync(data: Data, initial: unknown, blocked: boolean, install:
     }
   }, [])
   useEffect(() => {
-    if (!running.current && !failures.current) schedule(1200)
-  }, [tasks, goals, projects, farm.upgrades, farm.paused])
+    if (!running.current && !failures.current) schedule(farm.village ? 450 : 1200)
+  }, [tasks, goals, projects, farm.upgrades, farm.paused, farm.village])
   useEffect(() => {
     if (!blocked && deferred.current) schedule(150)
   }, [blocked])
@@ -147,7 +148,7 @@ export function useSync(data: Data, initial: unknown, blocked: boolean, install:
         return false
       }
       connection.current = c
-      update((s) => ({ ...s, busy: false, connection: c }))
+      update((s) => ({ ...s, busy: false, connection: c, last: undefined }))
       failures.current = 0
       schedule(0)
       return true
@@ -177,6 +178,16 @@ export function useSync(data: Data, initial: unknown, blocked: boolean, install:
     checkpoint.current = undefined
     update((s) => ({ ...s, conflictAt: undefined }))
   }
-  return { ...state, failure, connect, disconnect, reset, now: () => run(true) }
+  // Don't start a paid scene on an uncommitted branch of the farm.
+  const saved = checkpoint.current as Checkpoint | undefined
+  const published = saved?.base?.doc?.farm
+  const villagePublished =
+    saved?.server === state.connection?.server &&
+    published?.started === farm.started &&
+    published.turn === farm.turn &&
+    published.village?.changed === farm.village?.changed &&
+    published.village?.receipt?.id === farm.village?.receipt?.id &&
+    published.village?.plan?.id === farm.village?.plan?.id
+  return { ...state, failure, villagePublished, connect, disconnect, reset, now: () => run(true) }
 }
 export type SyncStatus = ReturnType<typeof useSync>

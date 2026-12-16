@@ -41,7 +41,7 @@ export function outing(f: Farm, job: Job, map: Grid) {
   const origin: XY = [w.x, w.y]
   const at = job.route.at(-1) ?? origin
   const first: Leg = { ...job, from: origin, start: 0, end: job.duration, main: true }
-  if (job.boat || job.duration - job.walk < 40_000) return [first]
+  if (f.village?.enabled || job.boat || job.duration - job.walk < 40_000) return [first]
   const near = (x: number, y: number) =>
     Math.hypot(x - at[0], y - at[1]) <= (w.room ? 8 : 7) && (x !== job.tile[0] || y !== job.tile[1])
   const stops: Stop[] = []

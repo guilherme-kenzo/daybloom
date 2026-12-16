@@ -24,6 +24,15 @@ public final class RelayProbe extends Instrumentation {
             waitForIdleSync();
             Daybloom app = (Daybloom)getTargetContext().getApplicationContext();
             if (!app.getPackageName().equals("com.daybloom.mobile.relaycheck")) throw new AssertionError();
+            if (action.equals("village")) {
+                step="village credential";
+                if (!Connection.villageKey("id","secret").equals(
+                    "453e6c29dd6e0734ca8310a898da2feed5e05b348b3e1bd0042a0fb22ba9d42d"))
+                    throw new AssertionError();
+                out.putString("result","VILLAGE_PASS");
+                finish(Activity.RESULT_OK,out);
+                return;
+            }
             if (action.equals("revoked") || action.equals("live")) {
                 step = "authenticated profile";
                 JSONObject info;

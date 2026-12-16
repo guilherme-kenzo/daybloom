@@ -51,6 +51,7 @@ function needsUpload(local: Shared, remote: Shared, manual: boolean) {
     b = remote.farm
   return (
     a.paused !== b.paused ||
+    !equal(a.village, b.village) ||
     !equal(a.upgrades, b.upgrades) ||
     a.started !== b.started ||
     (!a.paused && (manual || Math.abs(a.last - b.last) >= 300000) && !equal(a, b))

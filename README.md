@@ -76,6 +76,14 @@ The lower left of the scene shows the current story and activity. Click the seas
 
 ![Pip crossing Lantern Sound on the live map](docs/valley.png)
 
+### Living stories
+
+Update all synced devices to 0.11 or later, then open **Farm journal → Neighbors → Living stories**. Older versions pause sync when the farm gains character state. This optional mode needs a [village server](village-server/README.md) at your workspace’s HTTPS origin. It starts off to avoid unexpected paid calls.
+
+Pip picks a real farm action. A friend may answer in person, exchange letters with a neighbor or help prepare a shared supper. Select someone in **Memory book** to see their history and expand **Memories recalled** to read the context behind a choice. A shared scene has two or three decisions. Each uses Inkling 2 Mini through OpenRouter and searches that character’s memories on the server. The app shows today's request count and reported cost. Planning tasks and Ask Pip conversations stay separate.
+
+A visible idle window continues at the usual pace. While closed or disconnected the farm can finish its current action, then waits for the server. Reopening never queues paid actions for the missed hours. Use **Pause farm** to rest or turn off Living stories to return to classic autoplay. The memory book remains available.
+
 ### What happens when you finish a task
 
 ![Soft rain on Starling Farm](docs/garden.png)

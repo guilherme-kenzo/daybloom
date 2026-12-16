@@ -2,6 +2,7 @@ use crate::storage::{atomic_write, directory};
 use reqwest::{redirect::Policy, Client, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{fs, path::Path, sync::OnceLock, time::Duration};
 use tauri::AppHandle;
 use uuid::Uuid;
@@ -32,6 +33,10 @@ fn endpoint(input: &str) -> Result<String, String> {
 }
 
 impl Connection {
+    fn village_key(&self) -> String {
+        let key = format!("daybloom-village-v1:{}:{}", self.server, self.token);
+        hex::encode(Sha256::digest(key.as_bytes()))
+    }
     fn load(dir: &Path) -> Result<Option<Self>, String> {
         match fs::read(dir.join(CONFIG)) {
             Ok(data) => serde_json::from_slice(&data).map(Some).map_err(|_| {
@@ -46,7 +51,7 @@ impl Connection {
     }
 
     async fn request(&self, action: &str, body: Value) -> Result<Value, String> {
-        if !matches!(action, "read" | "write")
+        if !matches!(action, "read" | "write" | "village")
             || (!self.server.is_empty() && body["server"] != self.server)
         {
             return Err("The sync connection has changed.".into());
@@ -72,7 +77,11 @@ impl Connection {
         let url = format!("{}/v1/{action}", endpoint(&self.url)?);
         let mut response = client
             .post(url)
-            .bearer_auth(&self.token)
+            .bearer_auth(if action == "village" {
+                self.village_key()
+            } else {
+                self.token.clone()
+            })
             .header("Content-Type", "application/json")
             .body(raw)
             .send()
@@ -199,5 +208,9 @@ mod tests {
             server: "id".into(),
         };
         assert_eq!(c.public(), json!({"url":"x","server":"id"}));
+        assert_eq!(
+            c.village_key(),
+            "453e6c29dd6e0734ca8310a898da2feed5e05b348b3e1bd0042a0fb22ba9d42d"
+        );
     }
 }

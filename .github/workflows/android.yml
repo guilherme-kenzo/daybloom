@@ -9,6 +9,8 @@ on:
       - src/**
       - pip-server/core/**
       - tests/mobile.spec.ts
+      - tests/village*.ts
+      - village-server/**
       - tests/android/**
       - public/**
       - index.html
@@ -46,7 +48,12 @@ jobs:
           npm run test:sync
           node --import tsx --test tests/android/*.test.ts
           npx playwright install --with-deps chromium
-          npx playwright test tests/mobile.spec.ts --project chromium
+          npx playwright test tests/mobile.spec.ts tests/village.spec.ts --project chromium
+      - name: Test village decisions with offline model fixtures
+        run: |
+          python3 -m venv "$RUNNER_TEMP/village"
+          "$RUNNER_TEMP/village/bin/pip" install -r village-server/requirements.txt
+          "$RUNNER_TEMP/village/bin/python" -m unittest discover -s village-server
       - name: Compile, lint and check APKs
         working-directory: android
         run: |

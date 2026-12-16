@@ -80,20 +80,41 @@ function mergeFarm(base: Farm | undefined, local: Farm, remote: Farm, conflict: 
   }
   if (equal(local, base)) return remote
   if (equal(remote, base)) return local
-  if (local.paused !== remote.paused) {
+  // A sleeping client may have simulated many classic jobs on startup.
+  // Once another device enrolled this farm, that speculative catch-up
+  // must not replace the shared story. Retain a recovery copy instead.
+  const joining = remote.village?.enabled && !local.village && !base.village
+  if (joining) {
+    if (local.turn > base.turn || !equal(local.upgrades, base.upgrades)) conflict()
+  }
+  if (!joining && local.paused !== remote.paused) {
     // Respect an explicit pause even when the other machine kept ticking.
     const chosen = local.paused !== base.paused ? local : remote
     if (!equal(local.upgrades, remote.upgrades)) conflict()
     return chosen
   }
-  const preferLocal =
-    local.turn !== remote.turn
+  const preferLocal = joining
+    ? false
+    : local.turn !== remote.turn
       ? local.turn > remote.turn
-      : local.elapsed !== remote.elapsed
-        ? local.elapsed > remote.elapsed
-        : local.last > remote.last
+      : local.village?.changed !== remote.village?.changed
+        ? (local.village?.changed ?? 0) > (remote.village?.changed ?? 0)
+        : !!local.village?.plan !== !!remote.village?.plan
+          ? !!local.village?.plan
+          : local.elapsed !== remote.elapsed
+            ? local.elapsed > remote.elapsed
+            : local.last > remote.last
   const [ahead, other] = preferLocal ? [local, remote] : [remote, local]
   const farm = structuredClone(ahead)
+  if (joining && local.paused !== base.paused) farm.paused = local.paused
+  if ((other.village?.changed ?? 0) > (farm.village?.changed ?? 0) && other.village) {
+    farm.village = {
+      enabled: other.village.enabled,
+      changed: other.village.changed,
+      receipt: farm.village?.receipt,
+    }
+    farm.elapsed = 0
+  }
   // Share effects without replaying either device's harvests or spending
   // the same balance twice. Garden timers are absolute, never cumulative.
   if (other.gardenUntil > farm.gardenUntil && other.gardenUntil > farm.last) {

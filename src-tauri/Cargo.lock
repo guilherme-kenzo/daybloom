@@ -650,12 +650,14 @@ dependencies = [
 
 [[package]]
 name = "daybloom"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "daybloom-pip-core",
+ "hex",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

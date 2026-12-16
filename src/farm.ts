@@ -1,10 +1,12 @@
 import { newWorld, type World } from './game/state'
 import { encourage, gardenWeather, spells } from './game/garden'
 import { Routine } from './game/autoplay'
+import { villageOutcome, type Village } from './game/village'
 export const SECOND = 1000
 export const HOUR = 3600 * SECOND
 export type Entry = { at: number; text: string }
 export type Farm = {
+  village?: Village
   started: number
   last: number
   progressAt: number
@@ -93,12 +95,23 @@ export function advance(f: Farm, now: number): Farm {
   const end = Math.min(now, f.last + 90 * 60 * SECOND)
   while (next.last < end) {
     const job = routine.plan()
+    if (job.waiting) break
     const work = Math.min(end - next.last, Math.max(0, job.duration - next.elapsed))
     next.elapsed += work
     next.last += work
     if (next.elapsed < job.duration) break
     next.elapsed = 0
-    note(next, routine.complete(job))
+    const outcome = routine.complete(job)
+    const village = next.village
+    if (village?.enabled && village.plan) {
+      const { id, turn } = village.plan
+      note(next, villageOutcome(next.world, village.plan))
+      next.village = { enabled: true, changed: village.changed, receipt: { id, turn, outcome } }
+    }
+    note(next, outcome)
+    // Another decision needs the confirmed result in memory. A long
+    // absence never turns into a burst of speculative paid calls.
+    if (village?.enabled) break
   }
   next.last = now
   if (now >= next.gardenUntil) next.gardenUntil = next.gardenNext = 0

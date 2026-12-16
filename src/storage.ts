@@ -1,5 +1,6 @@
 import { newWorld, worldSchema } from './game/state'
 import { Routine } from './game/autoplay'
+import { villageSchema } from './game/village'
 import { android, invoke, isTauri } from './bridge'
 import { z } from 'zod'
 import { defaultStation, presets, streamUrl } from './stations'
@@ -49,6 +50,7 @@ export const schema = z.object({
   ),
   goals: z.record(z.iso.date(), z.string()),
   farm: z.object({
+    village: villageSchema.optional(),
     world: worldSchema.optional(),
     started: whole,
     last: whole,
